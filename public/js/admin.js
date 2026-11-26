@@ -248,15 +248,17 @@ window.retryDbConnection = async function() {
   const dot = document.getElementById('db-status-dot');
   const ping = document.getElementById('db-status-ping');
   const text = document.getElementById('db-status-text');
+  const pill = document.getElementById('db-indicator-pill');
 
   if (text) {
-    text.className = 'text-[11px] font-semibold text-amber-300';
-    text.innerText = 'Connecting...';
+    text.className = 'hidden';
+    text.innerText = '';
   }
   if (dot) {
-    dot.className = 'relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-400 animate-pulse';
+    dot.className = 'relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-400 animate-pulse shadow-[0_0_8px_rgba(251,191,36,0.9)]';
   }
   if (ping) ping.className = 'hidden';
+  if (pill) pill.title = 'Connecting to database...';
 
   try {
     const res = await fetch('/api/admin/db/retry', { method: 'POST', headers: { 'Accept': 'application/json' } });
@@ -294,12 +296,11 @@ window.loadDbStatus = async function() {
         ping.className = 'animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75';
       }
       if (text) {
-        text.className = 'text-[11px] font-semibold text-emerald-300';
-        const stCount = data.counts?.students !== undefined ? data.counts.students : '';
-        text.innerText = stCount !== '' ? `MySQL Live (${stCount} Students)` : 'MySQL Live';
+        text.className = 'hidden';
+        text.innerText = '';
       }
       if (pill) {
-        pill.title = `MySQL Live: Cloud Database Connected. Current Records: ${data.counts?.students || 0} students, ${data.counts?.results || 0} results, ${data.counts?.attendance || 0} attendance. (Click to test connection)`;
+        pill.title = `Database Connected (MySQL Live: ${data.counts?.students || 0} students). Click to test.`;
       }
     } else {
       // RED DOT: Disconnected
@@ -310,8 +311,8 @@ window.loadDbStatus = async function() {
         ping.className = 'hidden';
       }
       if (text) {
-        text.className = 'text-[11px] font-semibold text-red-400';
-        text.innerText = 'DB Offline';
+        text.className = 'hidden';
+        text.innerText = '';
       }
       if (pill) {
         pill.title = `Database Disconnected: ${data.lastError || 'Click to test & reconnect'}`;
@@ -323,8 +324,8 @@ window.loadDbStatus = async function() {
     }
     if (ping) ping.className = 'hidden';
     if (text) {
-      text.className = 'text-[11px] font-semibold text-red-400';
-      text.innerText = 'DB Offline';
+      text.className = 'hidden';
+      text.innerText = '';
     }
     if (pill) {
       pill.title = `Database Check Error: ${err.message}. Click to reconnect.`;

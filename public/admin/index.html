@@ -30,7 +30,7 @@
   </script>
   <link rel="stylesheet" href="/css/portal.css?v=20261114_brand">
   <script src="/js/orbital-type.js?v=20261115_desk_globe" defer></script>
-  <script src="/js/admin.js?v=20261114_brand" defer></script>
+  <script src="/js/admin.js?v=20261126_logo_dot" defer></script>
 </head>
 <body class="bg-slate-950 text-slate-100 flex flex-col min-h-screen">
 
@@ -50,12 +50,12 @@
 
       <div class="flex items-center gap-3">
         <!-- Live Database Status Dot Indicator -->
-        <div id="db-indicator-pill" onclick="window.retryDbConnection()" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900/80 border border-slate-700 text-xs backdrop-blur-sm cursor-pointer select-none transition hover:border-slate-500 hover:bg-slate-800" title="Checking database connection...">
-          <span class="relative flex h-2.5 w-2.5 items-center justify-center">
+        <div id="db-indicator-pill" onclick="window.retryDbConnection()" class="flex items-center justify-center w-8 h-8 rounded-full bg-slate-900/80 border border-slate-700/80 backdrop-blur-sm cursor-pointer select-none transition hover:border-slate-500 hover:bg-slate-800" title="Database Status">
+          <span class="relative flex h-3 w-3 items-center justify-center">
             <span id="db-status-ping" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
             <span id="db-status-dot" class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.9)]"></span>
           </span>
-          <span id="db-status-text" class="text-[11px] font-semibold text-emerald-300">Database Live</span>
+          <span id="db-status-text" class="hidden"></span>
         </div>
 
         <span id="admin-nav-user" class="hidden text-xs font-bold text-sky-200 px-3 py-1 bg-white/10 rounded-lg">Admin</span>
@@ -131,8 +131,8 @@
     <!-- Executive Command Toolbar -->
     <div class="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-[#123D32] via-[#16473B] to-[#1D6652] border border-[#C9A44C]/60 shadow-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
       <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-[#0A1C17]/60 border border-[#C9A44C]/50 flex items-center justify-center text-xl flex-shrink-0">
-          🏛️
+        <div class="w-10 h-10 rounded-xl bg-white/10 border border-[#C9A44C]/50 flex items-center justify-center flex-shrink-0 p-1 overflow-hidden shadow-inner">
+          <img src="/images/logo.png" alt="Ghani University Logo" class="w-full h-full object-contain" onerror="this.src='/favicon.ico'" />
         </div>
         <div>
           <div class="flex items-center gap-2">
