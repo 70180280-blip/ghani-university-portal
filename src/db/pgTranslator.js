@@ -100,8 +100,11 @@ function resolvePostgresUrl(env = process.env) {
     env.POSTGRES_URL,
     env.DATABASE_URL,
     env.POSTGRES_URL_NON_POOLING,
+    env.DATABASE_URL_UNPOOLED,
     env.POSTGRES_PRISMA_URL,
-    env.PRISMA_DATABASE_URL
+    env.PRISMA_DATABASE_URL,
+    env.STORAGE_URL,
+    env.STORAGE_POSTGRES_URL
   ];
   for (const raw of candidates) {
     if (typeof raw !== 'string') continue;
