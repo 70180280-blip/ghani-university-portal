@@ -105,8 +105,8 @@ async function setCachedAI(cacheKey, studentId, featureType, promptHash, data, t
     const content = JSON.stringify(data);
     await db.query(`
       INSERT INTO ai_cache (cache_key, student_id, feature_type, prompt_hash, response_content, expires_at)
-      VALUES (?, ?, ?, ?, ?, ?) AS new_ac
-      ON DUPLICATE KEY UPDATE response_content = new_ac.response_content, expires_at = new_ac.expires_at
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE response_content = VALUES(response_content), expires_at = VALUES(expires_at)
     `, [cacheKey, studentId, featureType, promptHash, content, expiresAt]);
   } catch (e) {
     // Cache write failure is non-fatal

@@ -54,15 +54,15 @@ function validateConfig() {
   let sslOptions = undefined;
 
   if (isSSL) {
+    const hostStr = String(process.env.DB_HOST || '').toLowerCase();
     const caPath = path.resolve(process.cwd(), 'ca.pem');
-    if (fs.existsSync(caPath)) {
+    if (hostStr.includes('aivencloud.com') && fs.existsSync(caPath)) {
       sslOptions = {
         ca: fs.readFileSync(caPath),
         rejectUnauthorized: false
       };
     } else {
-      console.warn('[Database Warning] DB_SSL is true but ca.pem was not found in project root. Attempting connection with default SSL options.');
-      sslOptions = { rejectUnauthorized: false };
+      sslOptions = { minVersion: 'TLSv1.2', rejectUnauthorized: false };
     }
   }
 
