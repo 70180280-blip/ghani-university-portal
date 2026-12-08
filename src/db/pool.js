@@ -141,8 +141,17 @@ async function tryConnectPostgres(force = false) {
 
   const summary = parsePgConnectionSummary(pgUrl);
   try {
+    // Strip sslmode/ssl query params so pg-connection-string does not override ssl.rejectUnauthorized: false
+    let cleanUrl = pgUrl;
+    try {
+      const u = new URL(pgUrl);
+      u.searchParams.delete('sslmode');
+      u.searchParams.delete('ssl');
+      cleanUrl = u.toString();
+    } catch (e) {}
+
     const rawPool = new PgPool({
-      connectionString: pgUrl,
+      connectionString: cleanUrl,
       ssl: summary.ssl ? { rejectUnauthorized: false } : false,
       max: 10,
       idleTimeoutMillis: 30000,
