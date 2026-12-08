@@ -181,9 +181,9 @@
 
       // Base Pedestal
       const baseGrad = this.ctx.createLinearGradient(baseFootL.x, baseFootL.y, baseFootR.x, baseFootR.y);
-      baseGrad.addColorStop(0, isLight ? 'rgba(18, 61, 50, 0.75)' : 'rgba(18, 61, 50, 0.55)');
-      baseGrad.addColorStop(0.5, isLight ? '#B68928' : 'rgba(228, 193, 107, 0.92)');
-      baseGrad.addColorStop(1, isLight ? 'rgba(29, 102, 82, 0.80)' : 'rgba(29, 102, 82, 0.55)');
+      baseGrad.addColorStop(0, isLight ? 'rgba(0, 48, 80, 0.80)' : 'rgba(0, 48, 80, 0.65)');
+      baseGrad.addColorStop(0.5, isLight ? '#B88010' : 'rgba(232, 192, 104, 0.94)');
+      baseGrad.addColorStop(1, isLight ? 'rgba(11, 74, 120, 0.82)' : 'rgba(11, 74, 120, 0.65)');
 
       this.ctx.strokeStyle = baseGrad;
       this.ctx.lineWidth = 3.5;
@@ -207,18 +207,18 @@
         else this.ctx.lineTo(pt.x, pt.y);
       }
 
-      this.ctx.strokeStyle = isLight ? 'rgba(154, 110, 20, 0.65)' : 'rgba(228, 193, 107, 0.52)';
+      this.ctx.strokeStyle = isLight ? 'rgba(184, 128, 16, 0.72)' : 'rgba(232, 192, 104, 0.56)';
       this.ctx.lineWidth = 3;
       this.ctx.stroke();
 
       // Outer metallic highlight for meridian ring
-      this.ctx.strokeStyle = isLight ? 'rgba(18, 61, 50, 0.55)' : 'rgba(221, 232, 225, 0.75)';
+      this.ctx.strokeStyle = isLight ? 'rgba(0, 48, 80, 0.52)' : 'rgba(219, 230, 242, 0.72)';
       this.ctx.lineWidth = 1.2;
       this.ctx.stroke();
 
       // North Pole Spindle Pin
-      this.ctx.fillStyle = isLight ? '#9A6E14' : '#E4C16B';
-      this.ctx.shadowColor = isLight ? 'rgba(154, 110, 20, 0.5)' : '#E4C16B';
+      this.ctx.fillStyle = isLight ? '#B88010' : '#E8C068';
+      this.ctx.shadowColor = isLight ? 'rgba(184, 128, 16, 0.5)' : '#E8C068';
       this.ctx.shadowBlur = 8;
       this.ctx.beginPath();
       this.ctx.arc(northPin.x, northPin.y, 3.5 * northPin.scale, 0, Math.PI * 2);
@@ -236,21 +236,21 @@
      * Draw 3D Spherical Atmosphere Body & Faint Rotating Longitude Meridians
      */
     drawGlobeSphere(isLight) {
-      // 1. Spherical Body Radial Glow (Jewel Emerald & Gold planetary sphere)
+      // 1. Spherical Body Radial Glow (Logo Navy & Gold planetary sphere)
       const sphereGrad = this.ctx.createRadialGradient(
         this.centerX - this.radius * 0.28, this.centerY - this.radius * 0.28, 15,
         this.centerX, this.centerY, this.radius
       );
       if (isLight) {
-        sphereGrad.addColorStop(0, 'rgba(255, 255, 255, 0.78)');
-        sphereGrad.addColorStop(0.35, 'rgba(29, 102, 82, 0.16)');
-        sphereGrad.addColorStop(0.85, 'rgba(18, 61, 50, 0.34)');
-        sphereGrad.addColorStop(1, 'rgba(176, 128, 32, 0.26)');
+        sphereGrad.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
+        sphereGrad.addColorStop(0.36, 'rgba(11, 74, 120, 0.14)');
+        sphereGrad.addColorStop(0.85, 'rgba(0, 48, 80, 0.30)');
+        sphereGrad.addColorStop(1, 'rgba(184, 128, 16, 0.24)');
       } else {
-        sphereGrad.addColorStop(0, 'rgba(228, 193, 107, 0.24)');
-        sphereGrad.addColorStop(0.38, 'rgba(29, 102, 82, 0.34)');
-        sphereGrad.addColorStop(0.85, 'rgba(9, 32, 26, 0.68)');
-        sphereGrad.addColorStop(1, 'rgba(228, 193, 107, 0.22)');
+        sphereGrad.addColorStop(0, 'rgba(232, 192, 104, 0.22)');
+        sphereGrad.addColorStop(0.38, 'rgba(11, 74, 120, 0.36)');
+        sphereGrad.addColorStop(0.85, 'rgba(4, 24, 48, 0.74)');
+        sphereGrad.addColorStop(1, 'rgba(232, 192, 104, 0.24)');
       }
 
       this.ctx.save();
@@ -260,7 +260,7 @@
       this.ctx.fill();
 
       // Thin atmospheric rim circle
-      this.ctx.strokeStyle = isLight ? 'rgba(18, 61, 50, 0.42)' : 'rgba(228, 193, 107, 0.48)';
+      this.ctx.strokeStyle = isLight ? 'rgba(0, 48, 80, 0.42)' : 'rgba(232, 192, 104, 0.50)';
       this.ctx.lineWidth = 1.5;
       this.ctx.stroke();
       this.ctx.restore();
@@ -294,7 +294,7 @@
           }
         }
 
-        this.ctx.strokeStyle = isLight ? 'rgba(18, 61, 50, 0.14)' : 'rgba(157, 192, 180, 0.14)';
+        this.ctx.strokeStyle = isLight ? 'rgba(0, 48, 80, 0.14)' : 'rgba(158, 183, 207, 0.15)';
         this.ctx.lineWidth = 1;
         this.ctx.stroke();
       }
@@ -383,29 +383,29 @@
         if (isFront) {
           if (isLight) {
             if (depthNorm > 0.62) {
-              this.ctx.fillStyle = `rgba(13, 50, 40, ${alpha})`;
-              this.ctx.shadowColor = 'rgba(201, 164, 76, 0.45)';
+              this.ctx.fillStyle = `rgba(0, 48, 80, ${alpha})`;
+              this.ctx.shadowColor = 'rgba(200, 144, 40, 0.42)';
               this.ctx.shadowBlur = 4 * p.scale;
             } else {
-              this.ctx.fillStyle = `rgba(154, 110, 20, ${alpha})`;
-              this.ctx.shadowColor = 'rgba(255, 255, 255, 0.6)';
+              this.ctx.fillStyle = `rgba(184, 128, 16, ${alpha})`;
+              this.ctx.shadowColor = 'rgba(255, 255, 255, 0.65)';
               this.ctx.shadowBlur = 3 * p.scale;
             }
           } else {
             if (depthNorm > 0.65) {
               this.ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
-              this.ctx.shadowColor = 'rgba(228, 193, 107, 0.92)';
+              this.ctx.shadowColor = 'rgba(232, 192, 104, 0.92)';
               this.ctx.shadowBlur = 10 * p.scale;
             } else {
-              this.ctx.fillStyle = `rgba(228, 193, 107, ${alpha})`;
-              this.ctx.shadowColor = 'rgba(29, 102, 82, 0.85)';
+              this.ctx.fillStyle = `rgba(232, 192, 104, ${alpha})`;
+              this.ctx.shadowColor = 'rgba(11, 74, 120, 0.85)';
               this.ctx.shadowBlur = 8 * p.scale;
             }
           }
         } else {
           this.ctx.fillStyle = isLight
-            ? `rgba(29, 102, 82, ${alpha * 0.22})`
-            : `rgba(29, 102, 82, ${alpha * 0.35})`;
+            ? `rgba(0, 48, 80, ${alpha * 0.22})`
+            : `rgba(11, 74, 120, ${alpha * 0.40})`;
           this.ctx.shadowBlur = 0;
         }
 
@@ -421,14 +421,14 @@
 
         // Luminous GU Core Text
         this.ctx.font = '900 24px "Inter", sans-serif';
-        this.ctx.fillStyle = isLight ? '#0F382C' : 'rgba(255, 255, 255, 0.96)';
-        this.ctx.shadowColor = isLight ? 'rgba(255, 255, 255, 0.85)' : 'rgba(228, 193, 107, 0.95)';
+        this.ctx.fillStyle = isLight ? '#003050' : 'rgba(255, 255, 255, 0.96)';
+        this.ctx.shadowColor = isLight ? 'rgba(255, 255, 255, 0.85)' : 'rgba(232, 192, 104, 0.95)';
         this.ctx.shadowBlur = isLight ? 10 : 16;
         this.ctx.fillText('GU', this.centerX, this.centerY - 2);
 
         // Core Subtitle
         this.ctx.font = '800 9px "Inter", sans-serif';
-        this.ctx.fillStyle = isLight ? '#9A6E14' : '#E4C16B';
+        this.ctx.fillStyle = isLight ? '#B88010' : '#E8C068';
         this.ctx.shadowBlur = isLight ? 4 : 6;
         this.ctx.fillText('EST. 2026', this.centerX, this.centerY + 16);
         this.ctx.restore();

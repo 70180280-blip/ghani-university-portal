@@ -1,59 +1,60 @@
 /**
- * Ghani University Portal - Official Brand Design System & Dual Luxury Themes
+ * Ghani University Portal - Official Logo Color Design System
  *
- * Aesthetic System:
- * - Dark Mode: Velvet Emerald Obsidian (#061310 / #0D201B) + Satin Champagne Gold (#E2BE67)
- * - Light Mode: Warm Silk Porcelain (#F5F8F6 / #FFFFFF) + Royal Emerald Ink (#0F2F26) + Burnished Gold (#9A6E14)
+ * Exact Palette Sampled from public/images/logo.png:
+ * - Primary Royal Navy: #003050 (deepest shade #081838, sapphire highlight #0B4A78)
+ * - Metallic Logo Gold: #C89028 (bright highlight #E8C068, light ink #B88010)
+ * - Pure Crisp White & Ice Mist: #FFFFFF / #F5F8FC / #D4E0EE
  */
 
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Amiri:wght@400;700&display=swap');
 
 :root {
-  --color-primary: #123D32;
-  --color-secondary: #1D6652;
-  --color-gold: #C9A44C;
-  --color-gold-bright: #E4C16B;
-  --color-gold-ink: #9A6E14;
-  --color-bg-page: #F5F8F6;
-  --color-surface: #FFFFFF;
-  --color-text-headings: #0F2F26;
-  --color-border: #D3E3DB;
+  --logo-navy: #003050;
+  --logo-navy-deep: #04101E;
+  --logo-navy-mid: #063B61;
+  --logo-navy-light: #0B4A78;
+  --logo-gold: #C89028;
+  --logo-gold-bright: #E8C068;
+  --logo-gold-ink: #B88010;
+  --logo-white: #FFFFFF;
+  --logo-ice: #DBE6F2;
   --color-danger: #C4161C;
 
-  /* Dark Theme Tokens (Velvet Emerald Obsidian) */
-  --bg-main: #061310;
-  --bg-card: #0D211C;
-  --bg-card-hover: #132F28;
-  --bg-inset: #122C25;
-  --border-color: rgba(46, 114, 93, 0.42);
-  --text-main: #F3F7F5;
-  --text-muted: #9DC0B4;
-  --tile-shadow: 0 14px 34px -10px rgba(0, 0, 0, 0.55), 0 4px 12px -4px rgba(10, 32, 26, 0.45);
+  /* Dark Theme Tokens (Midnight Logo Navy + Tassel Gold) */
+  --bg-main: #04101E;
+  --bg-card: #081D34;
+  --bg-card-hover: #0C2847;
+  --bg-inset: #0A233D;
+  --border-color: rgba(56, 118, 174, 0.36);
+  --text-main: #F8FAFC;
+  --text-muted: #9EB7CF;
+  --tile-shadow: 0 16px 36px -12px rgba(0, 8, 20, 0.65), 0 4px 12px -4px rgba(0, 48, 80, 0.35);
 }
 
 html.light {
-  /* Light Theme Tokens (Warm Silk Ivory & Jade) */
-  --bg-main: #F5F8F6;
+  /* Light Theme Tokens (Crisp Logo White + Royal Navy Ink + Burnished Gold) */
+  --bg-main: #F5F8FC;
   --bg-card: #FFFFFF;
-  --bg-card-hover: #F2F7F4;
-  --bg-inset: #F1F6F3;
-  --border-color: #D3E3DB;
-  --text-main: #0F2F26;
-  --text-muted: #4A6A5F;
-  --tile-shadow: 0 12px 30px -10px rgba(15, 53, 43, 0.11), 0 3px 10px -4px rgba(18, 61, 50, 0.06);
+  --bg-card-hover: #F2F6FB;
+  --bg-inset: #F1F6FC;
+  --border-color: #D4E0EE;
+  --text-main: #003050;
+  --text-muted: #4B647D;
+  --tile-shadow: 0 12px 28px -10px rgba(0, 48, 80, 0.10), 0 3px 10px -4px rgba(0, 48, 80, 0.05);
 }
 
 /* ========================================================================== */
-/* BASE CANVAS & AMBIENT LIGHTING                                             */
+/* BASE CANVAS & AMBIENT LOGO-TONED BACKDROP                                  */
 /* ========================================================================== */
 
 body {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background-color: var(--bg-main) !important;
   background-image:
-    radial-gradient(ellipse 75% 55% at 14% 8%, rgba(29, 102, 82, 0.28), transparent 62%),
-    radial-gradient(ellipse 55% 45% at 88% 12%, rgba(226, 190, 103, 0.12), transparent 58%),
-    radial-gradient(ellipse 90% 45% at 50% 100%, rgba(16, 61, 49, 0.30), transparent 65%);
+    radial-gradient(ellipse 75% 55% at 14% 8%, rgba(11, 74, 120, 0.32), transparent 62%),
+    radial-gradient(ellipse 55% 45% at 88% 12%, rgba(232, 192, 104, 0.13), transparent 58%),
+    radial-gradient(ellipse 90% 45% at 50% 100%, rgba(0, 48, 80, 0.36), transparent 65%);
   background-attachment: fixed;
   color: var(--text-main);
   transition: background-color 0.3s ease, color 0.3s ease;
@@ -61,27 +62,27 @@ body {
 }
 
 html.light body {
-  background-color: #F5F8F6 !important;
+  background-color: #F6F9FD !important;
   background-image:
-    radial-gradient(ellipse 70% 50% at 12% 10%, rgba(29, 102, 82, 0.09), transparent 60%),
-    radial-gradient(ellipse 55% 45% at 88% 14%, rgba(201, 164, 76, 0.13), transparent 55%),
-    radial-gradient(ellipse 80% 40% at 50% 100%, rgba(196, 222, 209, 0.35), transparent 70%);
-  color: #0F2F26 !important;
+    radial-gradient(ellipse 70% 50% at 12% 10%, rgba(0, 48, 80, 0.065), transparent 60%),
+    radial-gradient(ellipse 55% 45% at 88% 14%, rgba(200, 144, 40, 0.10), transparent 55%),
+    radial-gradient(ellipse 80% 40% at 50% 100%, rgba(204, 222, 240, 0.35), transparent 70%);
+  color: #003050 !important;
 }
 
 /* ========================================================================== */
-/* TOP NAVIGATION SHELL BAR (Theme Anchor Across Both Modes)                  */
+/* TOP NAVIGATION SHELL BAR (Royal Logo Navy + Metallic Gold Accent)          */
 /* ========================================================================== */
 
 .fiori-shell {
-  background: linear-gradient(90deg, rgba(10, 36, 29, 0.97) 0%, rgba(18, 61, 50, 0.96) 52%, rgba(25, 89, 71, 0.96) 100%) !important;
+  background: linear-gradient(90deg, rgba(0, 32, 58, 0.98) 0%, rgba(0, 48, 80, 0.97) 52%, rgba(11, 74, 120, 0.97) 100%) !important;
   backdrop-filter: blur(12px);
-  border-bottom: 2px solid rgba(220, 184, 92, 0.72) !important;
-  box-shadow: 0 8px 26px -6px rgba(8, 28, 22, 0.45) !important;
+  border-bottom: 2px solid rgba(232, 192, 104, 0.80) !important;
+  box-shadow: 0 8px 26px -6px rgba(0, 24, 48, 0.45) !important;
 }
 
 /* ========================================================================== */
-/* DARK MODE LUXURY EMERALD-OBSIDIAN SURFACE HARMONIZATION                    */
+/* DARK MODE OXFORD NAVY SURFACES & GOLD HIGHLIGHTS                           */
 /* ========================================================================== */
 
 html.dark #login-section .bg-slate-900\/95,
@@ -89,9 +90,9 @@ html.dark #admin-login-view .bg-slate-900,
 html.dark #admin-dashboard-view .bg-slate-900,
 html.dark #view-modal-container > div,
 html.dark #student-edit-modal > div {
-  background: linear-gradient(160deg, rgba(14, 38, 32, 0.94) 0%, rgba(9, 26, 21, 0.97) 100%) !important;
-  border-color: rgba(54, 128, 105, 0.40) !important;
-  box-shadow: 0 22px 48px -12px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(228, 193, 107, 0.16) !important;
+  background: linear-gradient(160deg, rgba(8, 29, 52, 0.95) 0%, rgba(5, 19, 36, 0.98) 100%) !important;
+  border-color: rgba(56, 118, 174, 0.38) !important;
+  box-shadow: 0 22px 48px -12px rgba(0, 5, 14, 0.72), inset 0 1px 0 rgba(232, 192, 104, 0.18) !important;
 }
 
 html.dark #login-section .bg-slate-900\/95,
@@ -109,7 +110,7 @@ html.dark #admin-login-view .bg-slate-900::before {
   left: 0;
   right: 0;
   height: 3px;
-  background: linear-gradient(90deg, #1D6652, #E4C16B, #1D6652);
+  background: linear-gradient(90deg, #0B4A78, #E8C068, #0B4A78);
 }
 
 html.dark #admin-dashboard-view .bg-slate-800\/60,
@@ -121,14 +122,14 @@ html.dark #view-modal-container .bg-slate-800\/80,
 html.dark #view-modal-container .bg-slate-800\/50,
 html.dark #view-modal-container .bg-slate-800\/40,
 html.dark #view-modal-container .bg-slate-800 {
-  background-color: rgba(18, 46, 38, 0.78) !important;
-  border-color: rgba(54, 128, 105, 0.36) !important;
+  background-color: rgba(11, 36, 62, 0.80) !important;
+  border-color: rgba(62, 126, 184, 0.36) !important;
 }
 
 html.dark #admin-dashboard-view thead,
 html.dark #admin-dashboard-view .bg-slate-950 {
-  background-color: rgba(7, 21, 17, 0.92) !important;
-  color: #C7DED5 !important;
+  background-color: rgba(4, 15, 29, 0.94) !important;
+  color: #C7DAEC !important;
 }
 
 html.dark #login-section input,
@@ -141,9 +142,9 @@ html.dark #student-edit-modal select,
 html.dark #view-modal-container input,
 html.dark #view-modal-container select,
 html.dark #view-modal-container textarea {
-  background-color: rgba(7, 20, 16, 0.88) !important;
-  border-color: rgba(58, 134, 110, 0.46) !important;
-  color: #F3F7F5 !important;
+  background-color: rgba(4, 14, 27, 0.90) !important;
+  border-color: rgba(64, 128, 186, 0.45) !important;
+  color: #F8FAFC !important;
   transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
 }
 
@@ -155,21 +156,21 @@ html.dark #student-edit-modal input:focus,
 html.dark #student-edit-modal select:focus,
 html.dark #view-modal-container input:focus,
 html.dark #view-modal-container select:focus {
-  background-color: rgba(11, 31, 25, 0.96) !important;
-  border-color: #E4C16B !important;
-  box-shadow: 0 0 0 3px rgba(228, 193, 107, 0.18) !important;
+  background-color: rgba(7, 24, 44, 0.98) !important;
+  border-color: #E8C068 !important;
+  box-shadow: 0 0 0 3px rgba(232, 192, 104, 0.20) !important;
   outline: none !important;
 }
 
 /* ========================================================================== */
-/* HERO BANNERS (Preserved Rich Emerald & Gold Identity in Both Modes)        */
+/* HERO BANNERS (Logo Navy & Gold Identity Across Both Modes)                 */
 /* ========================================================================== */
 
 .gu-hero-banner,
 #portal-section .rounded-2xl.bg-gradient-to-r {
-  background: linear-gradient(135deg, #0E352B 0%, #154C3D 52%, #1D6652 100%) !important;
-  border: 1px solid rgba(228, 193, 107, 0.58) !important;
-  box-shadow: 0 14px 32px -10px rgba(10, 38, 30, 0.45) !important;
+  background: linear-gradient(135deg, #00223D 0%, #003050 52%, #0B4A78 100%) !important;
+  border: 1px solid rgba(232, 192, 104, 0.65) !important;
+  box-shadow: 0 14px 32px -10px rgba(0, 24, 48, 0.45) !important;
 }
 
 .gu-hero-banner h2,
@@ -183,42 +184,42 @@ html.dark #view-modal-container select:focus {
 .gu-hero-banner .text-slate-300,
 #portal-section .rounded-2xl.bg-gradient-to-r .text-slate-300,
 #portal-section .rounded-2xl.bg-gradient-to-r .text-slate-400 {
-  color: #DCE9E2 !important;
+  color: #DBE6F2 !important;
 }
 
 .gu-hero-banner .gu-toolbar-btn {
   background-color: rgba(255, 255, 255, 0.12) !important;
-  color: #F4F8F6 !important;
-  border-color: rgba(255, 255, 255, 0.22) !important;
+  color: #F8FAFC !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
   backdrop-filter: blur(8px);
 }
 .gu-hero-banner .gu-toolbar-btn:hover {
   background-color: rgba(255, 255, 255, 0.22) !important;
-  border-color: rgba(228, 193, 107, 0.65) !important;
+  border-color: rgba(232, 192, 104, 0.72) !important;
   color: #FFFFFF !important;
 }
 
 #portal-section .rounded-2xl.bg-gradient-to-r .bg-slate-800\/80,
-#portal-section .rounded-2xl.bg-gradient-to-r .bg-\[\#0A1C17\]\/80 {
-  background-color: rgba(8, 28, 22, 0.62) !important;
-  border: 1px solid rgba(228, 193, 107, 0.48) !important;
+#portal-section .rounded-2xl.bg-gradient-to-r .bg-\[\#0A1C17\]\/80,
+#portal-section .rounded-2xl.bg-gradient-to-r .bg-\[\#04101E\]\/80 {
+  background-color: rgba(4, 18, 36, 0.65) !important;
+  border: 1px solid rgba(232, 192, 104, 0.52) !important;
   backdrop-filter: blur(8px);
 }
 
 /* ========================================================================== */
-/* LIGHT MODE LUXURY PORCELAIN, JADE & BURNISHED GOLD STYLES                  */
+/* LIGHT MODE CRISP LOGO WHITE, ROYAL NAVY & GOLD STYLES                      */
 /* ========================================================================== */
 
-/* Orbit Brand Titles (Fixes White-on-White Bug in Student & Admin Logins) */
 html.light #login-section h2,
 html.light #admin-login-view > div > div:first-child h2 {
-  color: #0F2F26 !important;
-  text-shadow: 0 2px 10px rgba(18, 61, 50, 0.08);
+  color: #003050 !important;
+  text-shadow: 0 2px 10px rgba(0, 48, 80, 0.08);
 }
 
 html.light #login-section > div > div:first-child p,
 html.light #admin-login-view > div > div:first-child p {
-  color: #9A6E14 !important;
+  color: #B88010 !important;
 }
 
 /* Login Cards (Student + Admin) */
@@ -227,11 +228,11 @@ html.light #login-section .bg-slate-900,
 html.light #admin-login-view .bg-slate-900 {
   position: relative;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.96) !important;
-  border: 1px solid #CEE0D7 !important;
+  background: rgba(255, 255, 255, 0.98) !important;
+  border: 1px solid #CFDCEB !important;
   box-shadow:
-    0 24px 52px -12px rgba(15, 53, 43, 0.14),
-    0 4px 16px -4px rgba(201, 164, 76, 0.14) !important;
+    0 24px 52px -12px rgba(0, 48, 80, 0.14),
+    0 4px 16px -4px rgba(200, 144, 40, 0.14) !important;
 }
 
 html.light #login-section .bg-slate-900\/95::before,
@@ -242,100 +243,101 @@ html.light #admin-login-view .bg-slate-900::before {
   left: 0;
   right: 0;
   height: 4px;
-  background: linear-gradient(90deg, #123D32, #C9A44C, #1D6652);
+  background: linear-gradient(90deg, #003050, #C89028, #0B4A78);
 }
 
 html.light #login-section h3,
 html.light #admin-login-view .bg-slate-900 h2 {
-  color: #0F2F26 !important;
+  color: #003050 !important;
 }
 
 html.light #login-section .bg-slate-900\/95 p,
 html.light #admin-login-view .bg-slate-900 p {
-  color: #4A6A5F !important;
+  color: #4A647E !important;
 }
 
 html.light #login-section label,
 html.light #admin-login-view label {
-  color: #1A4237 !important;
+  color: #003050 !important;
 }
 
 html.light #login-section input,
 html.light #admin-login-view input {
-  background-color: #F2F7F4 !important;
-  border-color: #C9DDD3 !important;
-  color: #0F2F26 !important;
+  background-color: #F3F7FC !important;
+  border-color: #C7D7E8 !important;
+  color: #003050 !important;
 }
 
 html.light #login-section input:focus,
 html.light #admin-login-view input:focus {
   background-color: #FFFFFF !important;
-  border-color: #1D6652 !important;
-  box-shadow: 0 0 0 3px rgba(201, 164, 76, 0.24) !important;
+  border-color: #0B4A78 !important;
+  box-shadow: 0 0 0 3px rgba(200, 144, 40, 0.24) !important;
   outline: none !important;
 }
 
 html.light #login-section input::placeholder,
 html.light #admin-login-view input::placeholder {
-  color: #7D9B90 !important;
+  color: #7D94AB !important;
 }
 
 html.light #login-section .border-slate-800,
 html.light #login-section .border-slate-700,
 html.light #admin-login-view .border-slate-800 {
-  border-color: #D7E6DF !important;
+  border-color: #D6E2F0 !important;
 }
 
-/* Primary Buttons inside Login Screens stay white on rich emerald-gold gradient */
 html.light #login-section button[type="submit"],
 html.light #admin-login-view button[type="submit"] {
   color: #FFFFFF !important;
-  box-shadow: 0 10px 22px -6px rgba(18, 61, 50, 0.40) !important;
+  box-shadow: 0 10px 22px -6px rgba(0, 48, 80, 0.42) !important;
 }
 html.light #login-section button[type="submit"]:hover,
 html.light #admin-login-view button[type="submit"]:hover {
-  box-shadow: 0 14px 28px -6px rgba(201, 164, 76, 0.45) !important;
+  box-shadow: 0 14px 28px -6px rgba(200, 144, 40, 0.40) !important;
 }
 
-/* Admin Dashboard Light Mode (KPI Cards, Tabs, Panels, Tables & Edit Modal) */
+/* Admin Dashboard Light Mode */
 html.light #admin-dashboard-view .bg-slate-900,
 html.light #student-edit-modal > div {
   background-color: #FFFFFF !important;
-  border-color: #D1E2DA !important;
-  box-shadow: 0 12px 30px -10px rgba(15, 53, 43, 0.10), 0 2px 8px -2px rgba(18, 61, 50, 0.05) !important;
+  border-color: #D2DFEE !important;
+  box-shadow: 0 12px 30px -10px rgba(0, 48, 80, 0.10), 0 2px 8px -2px rgba(0, 48, 80, 0.05) !important;
 }
 
 html.light #admin-dashboard-view .bg-slate-800\/60,
 html.light #admin-dashboard-view .bg-slate-800\/50,
 html.light #admin-dashboard-view .bg-slate-800\/40,
 html.light #admin-dashboard-view .bg-slate-800\/80 {
-  background-color: #F2F7F4 !important;
-  border-color: #D1E2DA !important;
+  background-color: #F2F6FB !important;
+  border-color: #D2DFEE !important;
 }
 
 html.light #admin-dashboard-view .bg-slate-900\/60 {
   background-color: #FFFFFF !important;
-  border-color: #D8E7DF !important;
+  border-color: #D6E2F0 !important;
 }
 
 html.light #admin-dashboard-view .border-slate-800,
 html.light #admin-dashboard-view .border-slate-700,
 html.light #student-edit-modal .border-slate-800,
 html.light #student-edit-modal .border-slate-700 {
-  border-color: #D4E4DC !important;
+  border-color: #D4E0EE !important;
 }
 
-/* Admin Headings & Text Contrast in Light Mode (protects Hero Banner & solid buttons) */
+/* Text Contrast in Admin Light Mode */
 html.light #admin-dashboard-view h3,
 html.light #admin-dashboard-view .text-white:not(button):not(a):not(.gu-keep-white),
 html.light #student-edit-modal h3,
 html.light #student-edit-modal .text-white:not(button) {
-  color: #0F2F26 !important;
+  color: #003050 !important;
 }
 
 html.light #admin-dashboard-view .gu-hero-banner h2,
 html.light #admin-dashboard-view .gu-hero-banner .text-white,
-html.light #admin-dashboard-view button.bg-\[\#1D6652\],
+html.light #admin-dashboard-view button.bg-\[\#003050\],
+html.light #admin-dashboard-view button.bg-\[\#0B4A78\],
+html.light #admin-dashboard-view button.bg-sky-600,
 html.light #admin-dashboard-view button.bg-red-600,
 html.light #admin-dashboard-view button.bg-emerald-600 {
   color: #FFFFFF !important;
@@ -346,45 +348,48 @@ html.light #admin-dashboard-view .text-slate-300:not(button),
 html.light #admin-dashboard-view tbody,
 html.light #student-edit-modal label,
 html.light #student-edit-modal .text-slate-300 {
-  color: #1D3D33 !important;
+  color: #1A3A58 !important;
 }
 
 html.light #admin-dashboard-view .text-slate-400:not(button),
 html.light #admin-dashboard-view .text-slate-500 {
-  color: #4D6E62 !important;
+  color: #4D6680 !important;
 }
 
 html.light #admin-dashboard-view .text-sky-300,
 html.light #admin-dashboard-view .text-sky-400:not(button),
 html.light #student-edit-modal .text-sky-400 {
-  color: #155E4B !important;
+  color: #0B4A78 !important;
 }
 
 html.light #admin-dashboard-view .text-emerald-400:not(button) {
-  color: #136F52 !important;
+  color: #0B5D3F !important;
 }
 
-html.light #admin-dashboard-view .text-\[\#C9A44C\] {
-  color: #9A6E14 !important;
+html.light #admin-dashboard-view .text-\[\#C9A44C\],
+html.light #admin-dashboard-view .text-\[\#C89028\],
+html.light #admin-dashboard-view .text-\[\#E8C068\],
+html.light #admin-dashboard-view .text-\[\#D49B27\] {
+  color: #B88010 !important;
 }
 
 html.light #admin-dashboard-view .text-red-400 {
   color: #C4161C !important;
 }
 
-/* Admin KPI Card Icons in Light Mode */
-html.light #admin-dashboard-view .bg-\[\#C9A44C\]\/15 {
-  background-color: rgba(201, 164, 76, 0.16) !important;
-  color: #9A6E14 !important;
+html.light #admin-dashboard-view .bg-\[\#C9A44C\]\/15,
+html.light #admin-dashboard-view .bg-\[\#C89028\]\/15 {
+  background-color: rgba(200, 144, 40, 0.14) !important;
+  color: #B88010 !important;
 }
 
 /* Admin Tabs Bar in Light Mode */
-html.light #admin-dashboard-view button[id^="tab-btn-"]:not(.bg-\[\#1D6652\]):not(#tab-btn-cleanup) {
-  color: #3D5E53 !important;
+html.light #admin-dashboard-view button[id^="tab-btn-"]:not(.bg-\[\#003050\]):not(.bg-\[\#0B4A78\]):not(.bg-sky-600):not(#tab-btn-cleanup) {
+  color: #3D5975 !important;
 }
-html.light #admin-dashboard-view button[id^="tab-btn-"]:not(.bg-\[\#1D6652\]):not(#tab-btn-cleanup):hover {
-  background-color: #E7F1EC !important;
-  color: #0F2F26 !important;
+html.light #admin-dashboard-view button[id^="tab-btn-"]:not(.bg-\[\#003050\]):not(.bg-\[\#0B4A78\]):not(.bg-sky-600):not(#tab-btn-cleanup):hover {
+  background-color: #E7EFF8 !important;
+  color: #003050 !important;
 }
 html.light #admin-dashboard-view #tab-btn-cleanup {
   background-color: #FEF2F2 !important;
@@ -395,21 +400,21 @@ html.light #admin-dashboard-view #tab-btn-cleanup:hover {
   background-color: #FEE2E2 !important;
 }
 
-/* Admin Secondary Buttons & Action Pills in Light Mode */
+/* Admin Secondary Buttons in Light Mode */
 html.light #admin-dashboard-view button.bg-slate-800,
 html.light #admin-dashboard-view button.bg-slate-700,
 html.light #admin-dashboard-view a.bg-slate-800,
 html.light #student-edit-modal button.bg-slate-800 {
-  background-color: #F0F6F3 !important;
-  color: #123D32 !important;
-  border-color: #C4DBD0 !important;
+  background-color: #EFF4FA !important;
+  color: #003050 !important;
+  border-color: #C6D6E8 !important;
 }
 html.light #admin-dashboard-view button.bg-slate-800:hover,
 html.light #admin-dashboard-view button.bg-slate-700:hover,
 html.light #admin-dashboard-view a.bg-slate-800:hover,
 html.light #student-edit-modal button.bg-slate-800:hover {
-  background-color: #E2EEE8 !important;
-  border-color: #C9A44C !important;
+  background-color: #E3ECF7 !important;
+  border-color: #C89028 !important;
 }
 
 html.light #admin-dashboard-view button.bg-red-600\/20 {
@@ -429,20 +434,20 @@ html.light #admin-dashboard-view textarea,
 html.light #student-edit-modal input,
 html.light #student-edit-modal select {
   background-color: #FFFFFF !important;
-  border-color: #C5DBD0 !important;
-  color: #0F2F26 !important;
+  border-color: #C7D7E8 !important;
+  color: #003050 !important;
 }
 html.light #admin-dashboard-view input[type="file"] {
   background-color: #FFFFFF !important;
-  border-color: #C5DBD0 !important;
-  color: #1D3D33 !important;
+  border-color: #C7D7E8 !important;
+  color: #1A3A58 !important;
 }
 html.light #admin-dashboard-view input:focus,
 html.light #admin-dashboard-view select:focus,
 html.light #student-edit-modal input:focus,
 html.light #student-edit-modal select:focus {
-  border-color: #1D6652 !important;
-  box-shadow: 0 0 0 3px rgba(201, 164, 76, 0.22) !important;
+  border-color: #0B4A78 !important;
+  box-shadow: 0 0 0 3px rgba(200, 144, 40, 0.22) !important;
   outline: none !important;
 }
 
@@ -450,15 +455,15 @@ html.light #student-edit-modal select:focus {
 html.light #admin-dashboard-view thead,
 html.light #admin-dashboard-view thead th,
 html.light #admin-dashboard-view .bg-slate-950 {
-  background-color: #E8F1EC !important;
-  color: #123D32 !important;
-  border-color: #CFE0D7 !important;
+  background-color: #E8F0F8 !important;
+  color: #003050 !important;
+  border-color: #CFDCEB !important;
 }
 html.light #admin-dashboard-view tbody {
-  border-color: #E3EEE8 !important;
+  border-color: #E4ECF5 !important;
 }
 html.light #admin-dashboard-view tbody tr:hover {
-  background-color: #F4F9F6 !important;
+  background-color: #F4F8FC !important;
 }
 
 /* ========================================================================== */
@@ -466,58 +471,58 @@ html.light #admin-dashboard-view tbody tr:hover {
 /* ========================================================================== */
 
 html.light .fiori-section-header {
-  color: #0F2F26 !important;
+  color: #003050 !important;
 }
 html.light .fiori-section-header::after {
-  background: linear-gradient(90deg, #C9DDD3, transparent) !important;
+  background: linear-gradient(90deg, #C7D7E8, transparent) !important;
 }
 
 html.light .fiori-tile {
   background-color: #FFFFFF !important;
-  border-color: #D2E3DA !important;
-  box-shadow: 0 10px 26px -10px rgba(15, 53, 43, 0.10), 0 3px 8px -2px rgba(18, 61, 50, 0.04) !important;
+  border-color: #D4E0EE !important;
+  box-shadow: 0 10px 26px -10px rgba(0, 48, 80, 0.10), 0 3px 8px -2px rgba(0, 48, 80, 0.04) !important;
 }
 
 html.light .fiori-tile:hover {
   background-color: #FFFFFF !important;
-  border-color: #C9A44C !important;
-  box-shadow: 0 16px 32px -10px rgba(201, 164, 76, 0.26) !important;
+  border-color: #C89028 !important;
+  box-shadow: 0 16px 32px -10px rgba(200, 144, 40, 0.26) !important;
 }
 
 html.light .fiori-tile h3,
 html.light .fiori-tile .text-white,
 html.light .fiori-tile .text-slate-200,
 html.light .fiori-tile .text-slate-100 {
-  color: #0F2F26 !important;
+  color: #003050 !important;
 }
 
 html.light .fiori-tile .text-slate-300,
 html.light .fiori-tile .text-slate-400,
 html.light .fiori-tile p[id$="-sub"] {
-  color: #4A6A5F !important;
+  color: #4B647D !important;
 }
 
 html.light .fiori-tile .border-slate-700\/50,
 html.light .fiori-tile .border-slate-700,
 html.light .fiori-tile .border-slate-800 {
-  border-color: #DFECE5 !important;
+  border-color: #E2EAF4 !important;
 }
 
 /* Modal Windows in Light Mode */
 html.light #view-modal-container,
 html.light #student-edit-modal {
-  background-color: rgba(11, 39, 31, 0.45) !important;
+  background-color: rgba(0, 24, 48, 0.45) !important;
 }
 
 html.light #view-modal-container > div {
   background-color: #FFFFFF !important;
-  border-color: #CEE0D7 !important;
-  box-shadow: 0 28px 60px -14px rgba(15, 53, 43, 0.24) !important;
+  border-color: #CFDCEB !important;
+  box-shadow: 0 28px 60px -14px rgba(0, 48, 80, 0.24) !important;
 }
 
 html.light #view-modal-container > div > div:first-child {
-  background: linear-gradient(90deg, #10382D 0%, #1D6652 100%) !important;
-  border-bottom: 2px solid #C9A44C !important;
+  background: linear-gradient(90deg, #002440 0%, #003050 55%, #0B4A78 100%) !important;
+  border-bottom: 2px solid #E8C068 !important;
 }
 
 html.light #view-modal-title {
@@ -527,15 +532,15 @@ html.light #view-modal-title {
 html.light #view-modal-container .bg-slate-900,
 html.light #view-modal-container .bg-slate-950 {
   background-color: #FFFFFF !important;
-  border-color: #D4E4DC !important;
+  border-color: #D4E0EE !important;
 }
 
 html.light #view-modal-container .bg-slate-800\/80,
 html.light #view-modal-container .bg-slate-800\/50,
 html.light #view-modal-container .bg-slate-800,
 html.light #view-modal-container .bg-slate-800\/40 {
-  background-color: #F2F7F4 !important;
-  border-color: #D4E4DC !important;
+  background-color: #F2F6FB !important;
+  border-color: #D4E0EE !important;
 }
 
 html.light #view-modal-container h2,
@@ -544,66 +549,72 @@ html.light #view-modal-container h4,
 html.light #view-modal-container .text-white:not(button):not(a),
 html.light #view-modal-container .text-slate-100,
 html.light #view-modal-container .text-slate-200 {
-  color: #0F2F26 !important;
+  color: #003050 !important;
 }
 
 html.light #view-modal-container .text-slate-300,
 html.light #view-modal-container .text-slate-400 {
-  color: #4A6A5F !important;
+  color: #4B647D !important;
 }
 
 html.light #view-modal-container .border-slate-700,
 html.light #view-modal-container .border-slate-800 {
-  border-color: #D4E4DC !important;
+  border-color: #D4E0EE !important;
 }
 
 html.light #view-modal-container table th {
-  background-color: #E8F1EC !important;
-  color: #123D32 !important;
-  border-color: #CFE0D7 !important;
+  background-color: #E8F0F8 !important;
+  color: #003050 !important;
+  border-color: #CFDCEB !important;
 }
 
 html.light #view-modal-container table td {
-  border-color: #E3EEE8 !important;
-  color: #0F2F26 !important;
+  border-color: #E4ECF5 !important;
+  color: #003050 !important;
 }
 
 html.light #view-modal-container table tr:hover td {
-  background-color: #F4F9F6 !important;
+  background-color: #F4F8FC !important;
 }
 
 html.light #view-modal-container input,
 html.light #view-modal-container select,
 html.light #view-modal-container textarea {
   background-color: #FFFFFF !important;
-  border-color: #C5DBD0 !important;
-  color: #0F2F26 !important;
+  border-color: #C7D7E8 !important;
+  color: #003050 !important;
 }
 
 html.light #view-modal-container input::placeholder,
 html.light #view-modal-container textarea::placeholder {
-  color: #7D9B90 !important;
+  color: #7D94AB !important;
+}
+
+html.light #view-modal-container .text-\[\#C9A44C\],
+html.light #view-modal-container .text-\[\#C89028\],
+html.light #view-modal-container .text-\[\#E8C068\] {
+  color: #B88010 !important;
 }
 
 /* Footer in Light Mode */
 html.light footer {
-  border-color: #D4E4DC !important;
-  color: #4A6A5F !important;
+  border-color: #D4E0EE !important;
+  color: #4B647D !important;
 }
 html.light footer p,
 html.light footer a {
-  color: #4A6A5F !important;
+  color: #4B647D !important;
 }
 html.light footer a:hover {
-  color: #123D32 !important;
+  color: #003050 !important;
 }
 
 /* ========================================================================== */
-/* FIORI CORE TILES & TYPOGRAPHY SYSTEM                                       */
+/* FIORI CORE TILES & TYPOGRAPHY SYSTEM (LOGO NAVY + GOLD)                    */
 /* ========================================================================== */
 
 .fiori-tile {
-  background: linear-gradient(155deg, rgba(14, 38, 31, 0.94) 0%, rgba(10, 27, 22, 0.98) 100%);
+  background: linear-gradient(155deg, rgba(8, 29, 52, 0.94) 0%, rgba(5, 19, 36, 0.98) 100%);
   border: 1px solid var(--border-color);
   box-shadow: var(--tile-shadow);
   transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.22s ease, box-shadow 0.22s ease;
@@ -619,8 +630,8 @@ html.light .fiori-tile {
 .fiori-tile:hover {
   background-color: var(--bg-card-hover);
   transform: translateY(-4px);
-  border-color: #D8B45A !important;
-  box-shadow: 0 14px 28px -8px rgba(201, 164, 76, 0.28) !important;
+  border-color: #E8C068 !important;
+  box-shadow: 0 14px 28px -8px rgba(200, 144, 40, 0.28) !important;
 }
 
 .fiori-tile::before {
@@ -630,7 +641,7 @@ html.light .fiori-tile {
   left: 0;
   right: 0;
   height: 3px;
-  background: linear-gradient(90deg, #123D32, #E4C16B, #1D6652);
+  background: linear-gradient(90deg, #003050, #E8C068, #0B4A78);
   opacity: 0.95;
 }
 
@@ -673,7 +684,7 @@ html.light .fiori-tile {
 
 .fiori-tile p[id$="-count"],
 .fiori-tile p.text-xl.font-bold {
-  color: #E4C16B !important;
+  color: #E8C068 !important;
   font-weight: 800 !important;
   font-size: 1.25rem !important;
   letter-spacing: -0.015em !important;
@@ -681,7 +692,7 @@ html.light .fiori-tile {
 
 html.light .fiori-tile p[id$="-count"],
 html.light .fiori-tile p.text-xl.font-bold {
-  color: #123D32 !important;
+  color: #003050 !important;
 }
 
 .fiori-tile p[id$="-sub"],
@@ -693,13 +704,13 @@ html.light .fiori-tile p.text-xl.font-bold {
 }
 
 .fiori-tile .p-2.rounded-lg {
-  background-color: rgba(228, 193, 107, 0.14) !important;
-  color: #E4C16B !important;
+  background-color: rgba(232, 192, 104, 0.14) !important;
+  color: #E8C068 !important;
 }
 
 html.light .fiori-tile .p-2.rounded-lg {
-  background-color: rgba(29, 102, 82, 0.11) !important;
-  color: #145946 !important;
+  background-color: rgba(0, 48, 80, 0.09) !important;
+  color: #003050 !important;
 }
 
 .progress-bar-fill {
@@ -715,11 +726,11 @@ html.light .fiori-tile .p-2.rounded-lg {
   background: var(--bg-main);
 }
 ::-webkit-scrollbar-thumb {
-  background: #1D6652;
+  background: #0B4A78;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #C9A44C;
+  background: #C89028;
 }
 
 /* Table Overflow & Header Clipping Fix */

@@ -62,8 +62,8 @@ window.switchAdminTab = function(tabName) {
       el.style.display = 'none';
     }
     if (btn) {
-      btn.classList.remove('bg-sky-600', 'text-white');
-      btn.classList.add('text-slate-400');
+      btn.classList.remove('bg-[#1D6652]', 'bg-[#0B4A78]', 'bg-sky-600', 'text-white', 'border-[#C9A44C]/50', 'border-[#E8C068]/60', 'shadow');
+      if (t !== 'cleanup') btn.classList.add('text-slate-400');
     }
   });
 
@@ -74,7 +74,7 @@ window.switchAdminTab = function(tabName) {
     activeEl.style.display = 'block';
   }
   if (activeBtn) {
-    activeBtn.classList.add('bg-sky-600', 'text-white');
+    activeBtn.classList.add('bg-[#0B4A78]', 'text-white', 'border', 'border-[#E8C068]/60', 'shadow');
     activeBtn.classList.remove('text-slate-400');
   }
 

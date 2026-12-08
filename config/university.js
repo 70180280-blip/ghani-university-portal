@@ -88,33 +88,35 @@ module.exports = {
     label: 'Date of Birth (YYYY-MM-DD)'
   },
 
-  // Official Branding Colors from Palette:
-  // Primary — Deep Emerald #123D32
-  // Secondary Green #1D6652
-  // Premium Gold #C9A44C
-  // Background #F5F7F4
+  // Official Branding Colors Extracted Directly from Logo (logo.png):
+  // Primary — Royal Logo Navy #003050
+  // Secondary Accent Navy #0B4A78
+  // Metallic Logo Gold #C89028 (Dark Highlight #E8C068 / Light Ink #B88010)
+  // Background #F5F8FC
   // Cards / Surfaces #FFFFFF
-  // Text / Headings #26352F
-  // Borders / Soft Green #DDE8E1
+  // Text / Headings #003050
+  // Borders / Soft Ice Navy #D4E0EE
   colors: {
-    primary: '#123D32',         // Deep Emerald
-    secondary: '#1D6652',       // Secondary Green
-    gold: '#C9A44C',            // Premium Gold
-    background: '#F5F7F4',      // Background
-    surface: '#FFFFFF',         // Cards / Surfaces
-    text: '#26352F',            // Text / Headings
-    border: '#DDE8E1',          // Borders / Soft Green
+    primary: '#003050',         // Royal Logo Navy
+    secondary: '#0B4A78',       // Sapphire Navy
+    gold: '#C89028',            // Metallic Logo Gold
+    goldHighlight: '#E8C068',   // Tassel Highlight Gold
+    goldInk: '#B88010',         // Burnished Light-Mode Gold
+    background: '#F5F8FC',      // Crisp Ice-White Canvas
+    surface: '#FFFFFF',         // Pure White Card Surface
+    text: '#003050',            // Primary Logo Ink Navy
+    border: '#D4E0EE',          // Soft Ice-Navy Border
     red: '#C4161C',             // Warnings and critical actions
-    darkBg: '#0A1C17',          // Deep Emerald Night
-    darkCard: '#132E27',        // Deep Emerald Surface
+    darkBg: '#04101E',          // Midnight Logo Navy
+    darkCard: '#081D34',        // Oxford Navy Surface
     // Compatibility aliases:
-    navy: '#123D32',
-    blue: '#1D6652',
-    skyBlue: '#C9A44C',
-    softSky: '#DDE8E1',
+    navy: '#003050',
+    blue: '#0B4A78',
+    skyBlue: '#E8C068',
+    softSky: '#DBE6F2',
     white: '#FFFFFF',
-    lightBg: '#F5F7F4',
-    charcoal: '#26352F'
+    lightBg: '#F5F8FC',
+    charcoal: '#003050'
   },
 
   // Logo configuration
