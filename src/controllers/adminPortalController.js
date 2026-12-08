@@ -20,6 +20,27 @@ const db = require('../db/pool');
 const { parseUploadedFile } = require('../services/fileParserService');
 const aiService = require('../services/aiService');
 const { logAdminAction } = require('../middleware/security');
+
+async function archiveUploadToBlob(filePath, storedFilename, mimeType) {
+  if (!process.env.BLOB_READ_WRITE_TOKEN || !filePath || !fs.existsSync(filePath)) {
+    return null;
+  }
+  try {
+    const { put } = require('@vercel/blob');
+    const fileBuffer = fs.readFileSync(filePath);
+    const pathname = `gtiu-uploads/${storedFilename}`;
+    try {
+      const blob = await put(pathname, fileBuffer, { access: 'private', contentType: mimeType || undefined, addRandomSuffix: true });
+      return blob.url;
+    } catch (accessErr) {
+      const blob = await put(pathname, fileBuffer, { access: 'public', contentType: mimeType || undefined, addRandomSuffix: true });
+      return blob.url;
+    }
+  } catch (e) {
+    console.warn('[Vercel Blob] Optional archival skipped:', e.message);
+    return null;
+  }
+}
 const {
   calculateSubjectPercentage,
   getGradeAndPoints,
@@ -220,6 +241,8 @@ async function uploadFile(req, res) {
       previewWarnings.push(`${sharedCount} students share the same name and father name; they will be kept as separate students because their registration numbers differ.`);
     }
 
+    const blobUrl = await archiveUploadToBlob(filePath, req.file.filename, mimeType);
+
     // 5. Store upload record in DB with status 'preview'
     const [insRes] = await db.query(`
       INSERT INTO uploads (original_filename, stored_filename, file_type, instruction, detected_type, record_count, status, extracted_json, admin_username)
@@ -231,7 +254,7 @@ async function uploadFile(req, res) {
       instruction || '',
       aiExtracted.detected_type || 'marks',
       validatedRecords.length,
-      JSON.stringify({ ...aiExtracted, records: validatedRecords, warnings: previewWarnings }),
+      JSON.stringify({ ...aiExtracted, blobUrl, records: validatedRecords, warnings: previewWarnings }),
       adminUser
     ]);
 
@@ -242,6 +265,7 @@ async function uploadFile(req, res) {
     return res.json({
       success: true,
       uploadId,
+      blobUrl,
       filename: originalName,
       fileType: parsedFile.fileType,
       detectedType: aiExtracted.detected_type || 'marks',
@@ -420,7 +444,7 @@ async function confirmUpload(req, res) {
             await db.query(`
               INSERT INTO courses (code, title, credit_hours, lecture_hours, lab_hours, department)
               VALUES ${ph}
-              ON DUPLICATE KEY UPDATE title = IF(VALUES(title) = code, title, VALUES(title))
+              ON DUPLICATE KEY UPDATE title = CASE WHEN VALUES(title) = courses.code THEN courses.title ELSE VALUES(title) END
             `, chunk.flat());
           } catch (e) {}
         }
@@ -530,7 +554,7 @@ async function confirmUpload(req, res) {
             (upload_id, student_id, registration_no, student_name, father_name, roll_number, program_code, semester_number, exam_venue, schedule_json)
           VALUES ${ph}
           ON DUPLICATE KEY UPDATE
-            student_id = COALESCE(VALUES(student_id), student_id),
+            student_id = COALESCE(VALUES(student_id), exam_hall_slips.student_id),
             student_name = VALUES(student_name),
             father_name = VALUES(father_name),
             roll_number = VALUES(roll_number),
@@ -653,9 +677,11 @@ async function deleteUpload(req, res) {
 
     // 6. Delete orphaned semesters without results
     await db.query(`
-      DELETE sem FROM semesters sem
-      LEFT JOIN results r ON sem.student_id = r.student_id AND sem.semester_number = r.semester_number
-      WHERE r.id IS NULL
+      DELETE FROM semesters sem
+      WHERE NOT EXISTS (
+        SELECT 1 FROM results r
+        WHERE r.student_id = sem.student_id AND r.semester_number = sem.semester_number
+      )
     `);
 
     // 7. PERMANENTLY remove the upload record from uploads table
@@ -1125,6 +1151,7 @@ async function clearDatabaseCategory(req, res) {
  */
 async function getDbStatus(req, res) {
   try {
+    const info = db.getConnectionInfo();
     const [[sCount]] = await db.query('SELECT COUNT(*) as c FROM students');
     const [[rCount]] = await db.query('SELECT COUNT(*) as c FROM results');
     const [[aCount]] = await db.query('SELECT COUNT(*) as c FROM attendance');
@@ -1132,7 +1159,11 @@ async function getDbStatus(req, res) {
     const [[cCount]] = await db.query('SELECT COUNT(*) as c FROM courses');
     return res.json({
       success: true,
-      isMySQL: true,
+      connected: true,
+      engine: info.engine,
+      isMySQL: info.isMySQL,
+      isPostgres: info.isPostgres,
+      blobConfigured: Boolean(process.env.BLOB_READ_WRITE_TOKEN),
       status: 'connected',
       counts: {
         students: sCount?.c || 0,
@@ -1143,24 +1174,34 @@ async function getDbStatus(req, res) {
       }
     });
   } catch (err) {
-    return res.status(500).json({ success: false, isMySQL: false, error: 'Database service unavailable' });
+    const info = db.getConnectionInfo();
+    return res.status(500).json({
+      success: false,
+      connected: false,
+      engine: info.engine,
+      isMySQL: false,
+      isPostgres: info.isPostgres,
+      blobConfigured: Boolean(process.env.BLOB_READ_WRITE_TOKEN),
+      lastError: err.message || info.lastError,
+      error: 'Database service unavailable'
+    });
   }
 }
 
 /**
- * 17. Retry MySQL Connection with fresh .env credentials
+ * 17. Retry Active Cloud Database Connection
  */
 async function retryDbConnection(req, res) {
   try {
-    const pool = await db.tryConnectMySQL(true);
+    const pool = await db.tryConnectDatabase(true);
     const info = db.getConnectionInfo();
     if (pool) {
-      return res.json({ success: true, message: 'Successfully connected directly to MySQL!', ...info });
+      return res.json({ success: true, connected: true, message: `Successfully connected directly to ${info.engine}!`, ...info });
     } else {
-      return res.json({ success: false, error: info.lastError || 'Could not connect to MySQL server.', ...info });
+      return res.json({ success: false, connected: false, error: info.lastError || `Could not connect to ${info.engine} server.`, ...info });
     }
   } catch (err) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, connected: false, error: err.message });
   }
 }
 
@@ -1318,12 +1359,12 @@ async function assignCourseToTeacher(req, res) {
     );
 
     // Auto-create course group conversation on Slate if not yet created
-    const [conv] = await db.query('SELECT id FROM conversations WHERE type = "course_group" AND course_code = ?', [course_code]);
+    const [conv] = await db.query("SELECT id FROM conversations WHERE type = 'course_group' AND course_code = ?", [course_code]);
     if (conv.length === 0) {
       const [c] = await db.query('SELECT title FROM courses WHERE code = ?', [course_code]);
       const title = c.length > 0 ? `${course_code} - ${c[0].title}` : course_code;
       await db.query(
-        'INSERT INTO conversations (type, course_code, title, last_message_text, last_message_at) VALUES ("course_group", ?, ?, "Welcome to the course communication slate.", NOW())',
+        "INSERT INTO conversations (type, course_code, title, last_message_text, last_message_at) VALUES ('course_group', ?, ?, 'Welcome to the course communication slate.', NOW())",
         [course_code, title]
       );
     }
@@ -1348,13 +1389,13 @@ async function removeCourseAssignment(req, res) {
 
 async function getSlateOverview(req, res) {
   try {
-    const [[teachersCount]] = await db.query('SELECT COUNT(*) as count FROM teachers WHERE status = "Active"');
+    const [[teachersCount]] = await db.query("SELECT COUNT(*) as count FROM teachers WHERE status = 'Active'");
     const [[convsCount]] = await db.query('SELECT COUNT(*) as count FROM conversations');
     const [[msgsCount]] = await db.query('SELECT COUNT(*) as count FROM messages');
     const [[materialsCount]] = await db.query('SELECT COUNT(*) as count FROM course_materials');
     const [[submissionsCount]] = await db.query('SELECT COUNT(*) as count FROM assignment_submissions');
-    const [[meetingsCount]] = await db.query('SELECT COUNT(*) as count FROM meeting_requests WHERE status = "pending"');
-    const [[reportsCount]] = await db.query('SELECT COUNT(*) as count FROM message_reports WHERE status = "pending"');
+    const [[meetingsCount]] = await db.query("SELECT COUNT(*) as count FROM meeting_requests WHERE status = 'pending'");
+    const [[reportsCount]] = await db.query("SELECT COUNT(*) as count FROM message_reports WHERE status = 'pending'");
 
     return res.json({
       success: true,

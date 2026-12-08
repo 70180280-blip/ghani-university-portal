@@ -93,7 +93,16 @@ async function buildStudentAcademicContext(student) {
       FROM timetable t
       JOIN courses c ON t.course_code = c.code
       WHERE t.program_code = ? AND t.semester_number = ?
-      ORDER BY FIELD(t.day_of_week, 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'), t.start_time
+      ORDER BY
+        CASE t.day_of_week
+          WHEN 'Monday' THEN 1
+          WHEN 'Tuesday' THEN 2
+          WHEN 'Wednesday' THEN 3
+          WHEN 'Thursday' THEN 4
+          WHEN 'Friday' THEN 5
+          WHEN 'Saturday' THEN 6
+          ELSE 7
+        END, t.start_time
     `, [student.program_code, student.current_semester]);
     timetableSlots = ttRows || [];
   } catch (err) {

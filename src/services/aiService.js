@@ -1081,14 +1081,16 @@ function fallbackNaturalSearch(q) {
     return {
       explanation: 'Students with course attendance below 75%',
       sql: `
-        SELECT s.registration_no, s.name, s.father_name, s.program_code, a.course_code,
-               COUNT(*) as total_classes,
-               SUM(CASE WHEN a.status = 'present' THEN 1 ELSE 0 END) as present_count,
-               ROUND((SUM(CASE WHEN a.status = 'present' THEN 1 ELSE 0 END) * 100.0) / COUNT(*), 1) as attendance_pct
-        FROM students s
-        JOIN attendance a ON s.id = a.student_id
-        GROUP BY s.id, s.registration_no, s.name, s.father_name, s.program_code, a.course_code
-        HAVING attendance_pct < ?
+        SELECT * FROM (
+          SELECT s.registration_no, s.name, s.father_name, s.program_code, a.course_code,
+                 COUNT(*) as total_classes,
+                 SUM(CASE WHEN a.status = 'present' THEN 1 ELSE 0 END) as present_count,
+                 ROUND((SUM(CASE WHEN a.status = 'present' THEN 1 ELSE 0 END) * 100.0) / COUNT(*), 1) as attendance_pct
+          FROM students s
+          JOIN attendance a ON s.id = a.student_id
+          GROUP BY s.id, s.registration_no, s.name, s.father_name, s.program_code, a.course_code
+        ) sub
+        WHERE attendance_pct < ?
         ORDER BY attendance_pct ASC
       `,
       params: [75.0]

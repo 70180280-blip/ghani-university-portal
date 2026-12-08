@@ -265,11 +265,11 @@ window.retryDbConnection = async function() {
     const data = await res.json();
     await window.loadDbStatus();
 
-    if (data.success && data.isMySQL) {
-      console.log('MySQL connection verified successfully.');
+    if (data.success && (data.connected || data.isPostgres || data.isMySQL)) {
+      console.log(`${data.engine || 'Cloud DB'} connection verified successfully.`);
     } else {
       const noticeMsg = typeof data.error === 'object' ? (data.error?.message || JSON.stringify(data.error)) : (data.error || 'Connection check failed');
-      alert(`Database Notice: ${noticeMsg}\n\nPlease verify MySQL connection credentials.`);
+      alert(`Database Notice: ${noticeMsg}\n\nPlease verify Vercel Storage (Postgres) or MySQL credentials.`);
     }
   } catch (err) {
     await window.loadDbStatus();
@@ -287,8 +287,8 @@ window.loadDbStatus = async function() {
     const res = await fetch('/api/admin/db/status', { headers: { 'Accept': 'application/json' } });
     const data = await res.json();
 
-    if (data.success && data.isMySQL) {
-      // GREEN DOT: Connected to MySQL
+    if (data.success && (data.connected || data.isPostgres || data.isMySQL)) {
+      // GREEN DOT: Connected to active Cloud Database (Vercel Postgres or MySQL)
       if (dot) {
         dot.className = 'relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.9)]';
       }
@@ -300,7 +300,8 @@ window.loadDbStatus = async function() {
         text.innerText = '';
       }
       if (pill) {
-        pill.title = `Database Connected (MySQL Live: ${data.counts?.students || 0} students). Click to test.`;
+        const engineLabel = data.engine || (data.isPostgres ? 'PostgreSQL' : 'MySQL');
+        pill.title = `Database Connected (${engineLabel} Live: ${data.counts?.students || 0} students). Click to test.`;
       }
     } else {
       // RED DOT: Disconnected

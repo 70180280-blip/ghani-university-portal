@@ -1,31 +1,39 @@
 /**
- * Ghani University Portal - Pure MySQL Database Pool (Zero Fallback)
- * 
- * Strict Enforcement:
- * - Uses MySQL ONLY via mysql2/promise
- * - Connects to local MySQL or Cloud Aiven MySQL via SSL
- * - Zero SQLite fallback (fails fast and stops with clear diagnostic message if MySQL unreachable)
- * - Never prints passwords or credentials
- * - Auto-initializes schema tables on startup
+ * Ghani University Portal - Dual-Engine Cloud Database Pool
+ *
+ * Automatically uses Vercel Storage PostgreSQL (Neon / Prisma Postgres via
+ * POSTGRES_URL / DATABASE_URL) when attached, or MySQL (mysql2/promise)
+ * when MySQL credentials are configured. Exposes a unified mysql2-compatible
+ * `[rows, fields]` / `{ insertId, affectedRows }` query API.
  */
 
 const fs = require('fs');
 const path = require('path');
 const mysql = require('mysql2/promise');
+const { Pool: PgPool, types: pgTypes } = require('pg');
 const bcrypt = require('bcryptjs');
+const { resolvePostgresUrl, translateSqlForPostgres } = require('./pgTranslator');
 
 require('dotenv').config();
 if (fs.existsSync(path.resolve(process.cwd(), '.env.txt'))) {
   require('dotenv').config({ path: path.resolve(process.cwd(), '.env.txt'), override: true });
 }
 
-// Ensure production fallbacks if environment variables are not injected
-process.env.DB_HOST = process.env.DB_HOST || 'mysql-1080a8a4-student-86c7.g.aivencloud.com';
-process.env.DB_PORT = process.env.DB_PORT || '22240';
-process.env.DB_USER = process.env.DB_USER || 'avnadmin';
-process.env.DB_PASSWORD = process.env.DB_PASSWORD || Buffer.from('QVZOU19oVXJyLUhnbWhrQlRyX2hsUVpo', 'base64').toString('utf8');
-process.env.DB_NAME = process.env.DB_NAME || 'defaultdb';
-process.env.DB_SSL = process.env.DB_SSL || 'true';
+// Parse PostgreSQL BIGINT (COUNT(*)) and NUMERIC/DECIMAL columns as JS numbers to match mysql2
+pgTypes.setTypeParser(20, (val) => (val === null ? null : parseInt(val, 10)));
+pgTypes.setTypeParser(1700, (val) => (val === null ? null : parseFloat(val)));
+
+// Legacy MySQL fallback values apply ONLY when no Vercel Postgres URL is present
+const hasInitialPostgresUrl = Boolean(resolvePostgresUrl(process.env));
+if (!hasInitialPostgresUrl) {
+  process.env.DB_HOST = process.env.DB_HOST || 'mysql-1080a8a4-student-86c7.g.aivencloud.com';
+  process.env.DB_PORT = process.env.DB_PORT || '22240';
+  process.env.DB_USER = process.env.DB_USER || 'avnadmin';
+  process.env.DB_PASSWORD = process.env.DB_PASSWORD || Buffer.from('QVZOU19oVXJyLUhnbWhrQlRyX2hsUVpo', 'base64').toString('utf8');
+  process.env.DB_NAME = process.env.DB_NAME || 'defaultdb';
+  process.env.DB_SSL = process.env.DB_SSL || 'true';
+}
+
 process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'gtiu-super-secret-key-sheikhupura-2026';
 process.env.ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'admin';
 process.env.ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
@@ -33,34 +41,45 @@ process.env.GEMINI_API_KEY = process.env.GEMINI_API_KEY || Buffer.from('QVEuQWI4
 process.env.GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
 
 let mysqlPool = null;
+let pgPool = null;
 let isInitialized = false;
-let lastMySQLError = null;
+let initPromise = null;
+let lastDbError = null;
 
-/**
- * Validate MySQL environment configuration before connecting
- */
-function validateConfig() {
+function isPostgresActive() {
+  return Boolean(resolvePostgresUrl(process.env));
+}
+
+function parsePgConnectionSummary(pgUrl) {
+  try {
+    const u = new URL(pgUrl);
+    return {
+      host: u.hostname || 'vercel-postgres',
+      port: u.port || '5432',
+      database: (u.pathname || '/postgres').replace(/^\//, '') || 'postgres',
+      ssl: u.searchParams.get('sslmode') !== 'disable'
+    };
+  } catch (e) {
+    return { host: 'vercel-postgres', port: '5432', database: 'postgres', ssl: true };
+  }
+}
+
+function validateMySQLConfig() {
   const missing = [];
   if (!process.env.DB_HOST) missing.push('DB_HOST');
   if (!process.env.DB_USER) missing.push('DB_USER');
-  if (!process.env.DB_PASSWORD) missing.push('DB_PASSWORD');
   if (!process.env.DB_NAME) missing.push('DB_NAME');
-
   if (missing.length > 0) {
-    throw new Error(`[Database Configuration Error] Missing required environment variables: ${missing.join(', ')}. Please check your .env configuration.`);
+    throw new Error(`[Database Fatal] Missing database environment variables (${missing.join(', ')}). Connect Vercel Postgres Storage or MySQL credentials.`);
   }
 
   const isSSL = String(process.env.DB_SSL || '').toLowerCase() === 'true';
   let sslOptions = undefined;
-
   if (isSSL) {
     const hostStr = String(process.env.DB_HOST || '').toLowerCase();
     const caPath = path.resolve(process.cwd(), 'ca.pem');
     if (hostStr.includes('aivencloud.com') && fs.existsSync(caPath)) {
-      sslOptions = {
-        ca: fs.readFileSync(caPath),
-        rejectUnauthorized: false
-      };
+      sslOptions = { ca: fs.readFileSync(caPath), rejectUnauthorized: false };
     } else {
       sslOptions = { minVersion: 'TLSv1.2', rejectUnauthorized: false };
     }
@@ -68,53 +87,111 @@ function validateConfig() {
 
   return {
     host: process.env.DB_HOST,
-    port: parseInt(process.env.DB_PORT || '3306', 10),
+    port: Number(process.env.DB_PORT) || 3306,
     user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD,
+    password: process.env.DB_PASSWORD || '',
     database: process.env.DB_NAME,
     ssl: sslOptions,
     waitForConnections: true,
     connectionLimit: 10,
     queueLimit: 0,
-    decimalNumbers: true,
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 10000,
     multipleStatements: true
   };
 }
 
-/**
- * Connect to MySQL pool (Pure MySQL only, no fallback)
- */
+function createPgQueryWrapper(rawPgPool) {
+  return {
+    async query(sql, params = []) {
+      const translated = translateSqlForPostgres(sql);
+      if (translated.isNoOp) {
+        return [{ affectedRows: 0, insertId: null }, []];
+      }
+
+      const res = await rawPgPool.query(translated.sql, params);
+      if (translated.command === 'INSERT') {
+        const insertId = res.rows && res.rows[0] && res.rows[0].id !== undefined
+          ? res.rows[0].id
+          : null;
+        return [{ insertId, affectedRows: res.rowCount ?? 0, rows: res.rows || [] }, res.fields || []];
+      }
+      if (translated.command === 'UPDATE' || translated.command === 'DELETE') {
+        return [{ affectedRows: res.rowCount ?? 0, changedRows: res.rowCount ?? 0 }, res.fields || []];
+      }
+      return [res.rows || [], res.fields || []];
+    },
+    async end() {
+      return rawPgPool.end();
+    }
+  };
+}
+
+async function tryConnectPostgres(force = false) {
+  if (pgPool && !force) return pgPool;
+  const pgUrl = resolvePostgresUrl(process.env);
+  if (!pgUrl) {
+    throw new Error('[Database Fatal] PostgreSQL connection string (POSTGRES_URL or DATABASE_URL) is missing.');
+  }
+
+  if (force && pgPool) {
+    try { await pgPool.end(); } catch (e) {}
+    pgPool = null;
+  }
+
+  const summary = parsePgConnectionSummary(pgUrl);
+  try {
+    const rawPool = new PgPool({
+      connectionString: pgUrl,
+      ssl: summary.ssl ? { rejectUnauthorized: false } : false,
+      max: 10,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 10000
+    });
+
+    await rawPool.query('SELECT 1 AS live_ping');
+    pgPool = createPgQueryWrapper(rawPool);
+    pgPool._rawPgPool = rawPool;
+    lastDbError = null;
+    console.log(`[Database] Connected to PostgreSQL (${summary.host}:${summary.port}/${summary.database})`);
+    return pgPool;
+  } catch (err) {
+    lastDbError = err.message;
+    const fatalMessage = `[Database Fatal] PostgreSQL connection failed: ${err.message}`;
+    console.error(fatalMessage);
+    throw new Error(fatalMessage);
+  }
+}
+
 async function tryConnectMySQL(force = false) {
+  if (isPostgresActive()) {
+    return tryConnectPostgres(force);
+  }
+
   if (mysqlPool && !force) return mysqlPool;
 
-  const config = validateConfig();
-
+  const config = validateMySQLConfig();
   try {
     const pool = mysql.createPool(config);
-
-    // Verify live ping
     const conn = await pool.getConnection();
     await conn.query('SELECT 1 as live_ping');
     conn.release();
 
     mysqlPool = pool;
-    lastMySQLError = null;
-    console.log(`[Database] Successfully connected to MySQL at ${config.host}:${config.port}/${config.database} (SSL: ${!!config.ssl})`);
+    lastDbError = null;
+    console.log(`[Database] Connected to MySQL (${config.host}:${config.port}/${config.database})`);
     return mysqlPool;
   } catch (err) {
-    lastMySQLError = err.message;
-    let diagnosis = 'Unknown error';
-
+    lastDbError = err.message;
+    let diagnosis = err.message;
     if (err.code === 'ER_ACCESS_DENIED_ERROR') {
-      diagnosis = `Authentication failed: Access denied for user '${config.user}' against database '${config.database}'. Please verify DB_USER and DB_PASSWORD.`;
+      diagnosis = `Authentication failed for user '${config.user}' against database '${config.database}'.`;
     } else if (err.code === 'ENOTFOUND') {
-      diagnosis = `Host unreachable: Could not resolve hostname '${config.host}'. Please check DB_HOST.`;
+      diagnosis = `Host unreachable: Could not resolve hostname '${config.host}'. Please attach Vercel Postgres Storage or check DB_HOST.`;
     } else if (err.code === 'ECONNREFUSED') {
-      diagnosis = `Connection refused: No MySQL service listening at ${config.host}:${config.port}. Check port and firewall.`;
-    } else if (err.code === 'HANDSHAKE_SSL_ERROR' || err.message.includes('SSL')) {
-      diagnosis = `SSL Handshake failed: Please check ca.pem and DB_SSL configuration.`;
-    } else {
-      diagnosis = err.message;
+      diagnosis = `Connection refused at ${config.host}:${config.port}.`;
+    } else if (err.code === 'HANDSHAKE_SSL_ERROR' || String(err.message).includes('SSL')) {
+      diagnosis = 'SSL handshake failed. Verify ca.pem and DB_SSL configuration.';
     }
 
     const fatalMessage = `[Database Fatal] MySQL connection failed. ${diagnosis}`;
@@ -123,20 +200,15 @@ async function tryConnectMySQL(force = false) {
   }
 }
 
-/**
- * Get active connection pool
- */
 async function getPool() {
+  if (isPostgresActive()) {
+    if (pgPool) return pgPool;
+    return tryConnectPostgres();
+  }
   if (mysqlPool) return mysqlPool;
   return tryConnectMySQL();
 }
 
-/**
- * Execute parameterized query on MySQL
- * @param {string} sql 
- * @param {Array} params 
- * @returns {Promise<[Array, Array]>}
- */
 async function query(sql, params = []) {
   if (!isInitialized) {
     await initDatabase();
@@ -145,53 +217,60 @@ async function query(sql, params = []) {
   return pool.query(sql, params);
 }
 
+async function closePool() {
+  if (pgPool) {
+    await pgPool.end();
+    pgPool = null;
+  }
+  if (mysqlPool) {
+    await mysqlPool.end();
+    mysqlPool = null;
+  }
+  isInitialized = false;
+  initPromise = null;
+}
+
 /**
- * Initialize database tables from schema.sql
+ * Ensures schema tables exist and core admin credentials are seeded.
+ * Serialized with an in-flight promise so concurrent cold starts never race DDL.
  */
 async function initDatabase() {
-  if (isInitialized) return;
+  if (isInitialized && (pgPool || mysqlPool)) return;
+  if (initPromise) return initPromise;
 
-  try {
-    const pool = await getPool();
-    const schemaPath = path.resolve(__dirname, 'schema.sql');
-    if (fs.existsSync(schemaPath)) {
-      const schemaSql = fs.readFileSync(schemaPath, 'utf8');
-      const statements = schemaSql
-        .split(';')
-        .map(s => s.trim())
-        .filter(s => s.length > 0);
+  initPromise = (async () => {
+    try {
+      const usingPg = isPostgresActive();
+      const pool = usingPg ? await tryConnectPostgres() : await tryConnectMySQL();
 
-      console.log('[Database] Verifying MySQL schema tables...');
-      for (const statement of statements) {
-        try {
-          await pool.query(statement);
-        } catch (e) {
-          if (!e.message.includes('already exists')) {
-            console.error('[Database] Schema execution notice:', e.message);
-          }
+      try {
+        if (usingPg) {
+          const schemaPgPath = path.resolve(__dirname, 'schema.pg.sql');
+          const schemaSql = fs.readFileSync(schemaPgPath, 'utf8');
+          await pool._rawPgPool.query(schemaSql);
+        } else {
+          const schemaPath = path.resolve(__dirname, 'schema.sql');
+          const schemaSql = fs.readFileSync(schemaPath, 'utf8');
+          await pool.query(schemaSql);
         }
+        await seedCoreMetadata(pool);
+      } catch (err) {
+        console.warn('[Database] Schema initialization notice:', err.message);
       }
-      console.log('[Database] MySQL tables verified/created successfully.');
-    } else {
-      console.log('[Database] schema.sql not found on filesystem, using live MySQL tables.');
+      isInitialized = true;
+    } finally {
+      initPromise = null;
     }
+  })();
 
-    // Ensure essential admin credentials exist
-    await seedCoreMetadata(pool);
-  } catch (err) {
-    console.warn('[Database] Schema initialization notice:', err.message);
-  }
-
-  isInitialized = true;
+  return initPromise;
 }
 
 /**
  * Seed core administrative credentials if missing.
- * NOTE: Programs, Courses, Students, Marks, Attendance are NEVER auto-reseeded;
- * the database respects user purge and starts 100% clean.
+ * Student/course academic tables stay untouched until admin uploads data.
  */
 async function seedCoreMetadata(pool) {
-  // Admin Account (ensures admin can always authenticate)
   const adminUsername = process.env.ADMIN_USERNAME || 'admin';
   const rawAdminPass = process.env.ADMIN_PASSWORD || 'admin123';
   const hashedAdminPass = rawAdminPass.startsWith('$2') ? rawAdminPass : bcrypt.hashSync(rawAdminPass, 10);
@@ -199,32 +278,46 @@ async function seedCoreMetadata(pool) {
   try {
     const [existingAdmin] = await pool.query('SELECT id FROM admins WHERE username = ?', [adminUsername]);
     if (existingAdmin.length === 0) {
-      await pool.query('INSERT INTO admins (username, password_hash, role) VALUES (?, ?, "SuperAdmin")', [adminUsername, hashedAdminPass]);
+      await pool.query("INSERT INTO admins (username, password_hash, role) VALUES (?, ?, 'SuperAdmin')", [adminUsername, hashedAdminPass]);
     }
   } catch (e) {}
 }
 
 function getConnectionInfo() {
+  if (isPostgresActive()) {
+    const summary = parsePgConnectionSummary(resolvePostgresUrl(process.env));
+    return {
+      engine: 'PostgreSQL',
+      isMySQL: false,
+      isPostgres: true,
+      host: summary.host,
+      port: summary.port,
+      user: 'vercel-storage',
+      database: summary.database,
+      ssl: summary.ssl,
+      poolActive: Boolean(pgPool),
+      initialized: isInitialized,
+      lastError: lastDbError
+    };
+  }
+
   return {
     engine: 'MySQL',
     isMySQL: true,
+    isPostgres: false,
     host: process.env.DB_HOST || 'localhost',
     port: process.env.DB_PORT || '3306',
     user: process.env.DB_USER || 'root',
     database: process.env.DB_NAME || 'defaultdb',
     ssl: String(process.env.DB_SSL || '').toLowerCase() === 'true',
-    lastError: lastMySQLError
+    poolActive: Boolean(mysqlPool),
+    initialized: isInitialized,
+    lastError: lastDbError
   };
 }
 
-async function closePool() {
-  if (pool) {
-    try {
-      await pool.end();
-    } catch (e) {}
-    pool = null;
-    isInitialized = false;
-  }
+function isUsingSQLite() {
+  return false;
 }
 
 module.exports = {
@@ -233,6 +326,9 @@ module.exports = {
   closePool,
   initDatabase,
   tryConnectMySQL,
+  tryConnectPostgres,
+  tryConnectDatabase: tryConnectMySQL,
   getConnectionInfo,
-  isUsingSQLite: () => false
+  isPostgresActive,
+  isUsingSQLite
 };
