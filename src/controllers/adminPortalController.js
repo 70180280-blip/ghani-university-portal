@@ -281,274 +281,312 @@ async function confirmUpload(req, res) {
     let savedCount = 0;
     const recordsList = Array.isArray(records) ? records : (records && Array.isArray(records.records) ? records.records : []);
 
+    // Pre-ensure all referenced programs exist before any student INSERT/UPDATE
+    const progCodes = new Set(['BSCS']);
     for (const r of recordsList) {
-      let studentId = r.student_id;
+      const pCode = String(r.program_code || 'BSCS').trim().toUpperCase().slice(0, 16);
+      if (pCode) progCodes.add(pCode);
+    }
+    for (const pCode of progCodes) {
+      try {
+        await db.query(`
+          INSERT INTO programs (code, name, degree_title, total_credit_hours, total_semesters, department, faculty)
+          VALUES (?, ?, ?, 130, 8, 'Computer Science', 'Faculty of Information Technology')
+          ON DUPLICATE KEY UPDATE code = code
+        `, [pCode, `Degree Program in ${pCode}`, pCode]);
+      } catch (e) {}
+    }
 
-      // 1. If upload is student list / enrollment
-      if (type === 'students' || type === 'student_list') {
+    // Pre-load existing students in one query so matching & resolution avoid N+1 remote roundtrips
+    const [existingStudents] = await db.query('SELECT id, registration_no, name, father_name FROM students');
+    const studentByReg = new Map();
+    const studentsByNames = new Map();
+    for (const st of existingStudents) {
+      const nr = normalizeRegNo(st.registration_no);
+      if (nr) studentByReg.set(nr, st);
+      const nk = `${normalizeName(st.name)}:::${normalizeName(st.father_name)}`;
+      if (!studentsByNames.has(nk)) studentsByNames.set(nk, []);
+      studentsByNames.get(nk).push(st);
+    }
+
+    // Helper: collapse whitespace cleanly for names stored in DB
+    const cleanText = (val) => String(val || '').trim().replace(/\s+/g, ' ');
+
+    if (type === 'students' || type === 'student_list') {
+      const toInsert = [];
+      const toUpdate = [];
+
+      for (const r of recordsList) {
         let regNo = normalizeRegNo(r.registration_no);
-        const sName = (r.student_name || r.name || '').trim();
-        const fName = (r.father_name || '').trim();
-        const phone = (r.phone || r.student_phone || '').trim();
-        const fatherPhone = (r.father_phone || r.guardian_phone || '').trim();
-        const prog = (r.program_code || 'BSCS').trim();
-        const batch = r.batch || 'Fall 2024';
+        const sName = cleanText(r.student_name || r.name);
+        const fName = cleanText(r.father_name || 'Guardian');
+        const phone = String(r.phone || r.student_phone || '').trim().slice(0, 32);
+        const fatherPhone = String(r.father_phone || r.guardian_phone || '').trim().slice(0, 32);
+        const prog = String(r.program_code || 'BSCS').trim().toUpperCase().slice(0, 16) || 'BSCS';
+        const batch = String(r.batch || 'Fall 2024').trim().slice(0, 16) || 'Fall 2024';
         const sem = Number(r.current_semester) || 1;
 
-        if (prog) {
-          try {
-            await db.query(`
-              INSERT INTO programs (code, name, degree_title, total_credit_hours, total_semesters, department, faculty)
-              VALUES (?, ?, ?, 130, 8, 'Computer Science', 'Faculty of Information Technology')
-              ON DUPLICATE KEY UPDATE code = code
-            `, [prog, `Degree Program in ${prog}`, prog]);
-          } catch (e) {
-            // Ignore if program exists
-          }
-        }
-
         if (!regNo) {
-          const normS = normalizeName(sName);
-          const normF = normalizeName(fName);
-          const [matches] = await db.query(
-            'SELECT registration_no FROM students WHERE LOWER(TRIM(name)) = ? AND LOWER(TRIM(father_name)) = ?',
-            [normS, normF]
-          );
+          const matches = studentsByNames.get(`${normalizeName(sName)}:::${normalizeName(fName)}`) || [];
           if (matches.length === 1) {
-            regNo = matches[0].registration_no;
+            regNo = normalizeRegNo(matches[0].registration_no);
           } else {
-            // Cannot auto-merge ambiguous student without registration number
             continue;
           }
         }
 
-        const [existing] = await db.query('SELECT id FROM students WHERE UPPER(TRIM(registration_no)) = ?', [regNo]);
-        if (existing.length > 0) {
-          await db.query(`
+        const existing = studentByReg.get(regNo);
+        if (existing) {
+          toUpdate.push([sName || existing.name, fName || existing.father_name, phone, fatherPhone, prog, batch, sem, existing.id]);
+        } else {
+          toInsert.push([regNo, sName || 'Student', fName || 'Guardian', phone, fatherPhone, prog, batch, sem, 'Active']);
+        }
+      }
+
+      // Bulk insert new students in chunks
+      const chunkSize = 100;
+      for (let i = 0; i < toInsert.length; i += chunkSize) {
+        const chunk = toInsert.slice(i, i + chunkSize);
+        const placeholders = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
+        await db.query(`
+          INSERT INTO students (registration_no, name, father_name, phone, father_phone, program_code, batch, current_semester, status)
+          VALUES ${placeholders}
+          ON DUPLICATE KEY UPDATE
+            name = VALUES(name),
+            father_name = VALUES(father_name),
+            phone = VALUES(phone),
+            father_phone = VALUES(father_phone),
+            program_code = VALUES(program_code),
+            batch = VALUES(batch),
+            current_semester = VALUES(current_semester),
+            updated_at = NOW()
+        `, chunk.flat());
+        savedCount += chunk.length;
+      }
+
+      // Update existing students concurrently in small batches
+      for (let i = 0; i < toUpdate.length; i += 20) {
+        const batchUpdates = toUpdate.slice(i, i + 20);
+        await Promise.all(batchUpdates.map(vals =>
+          db.query(`
             UPDATE students
             SET name = ?, father_name = ?, phone = ?, father_phone = ?, program_code = ?, batch = ?, current_semester = ?, updated_at = NOW()
             WHERE id = ?
-          `, [sName, fName, phone, fatherPhone, prog, batch, sem, existing[0].id]);
-        } else {
+          `, vals)
+        ));
+        savedCount += batchUpdates.length;
+      }
+    } else {
+      // Pre-ensure missing students and courses for marks/attendance/slips
+      const coursesToEnsure = new Map();
+      const defaultCourse = (course || 'CS101').trim().slice(0, 16);
+      if (defaultCourse) coursesToEnsure.set(defaultCourse, { title: defaultCourse, ch: 3 });
+
+      const missingStudents = [];
+      for (const r of recordsList) {
+        const tc = (r.course_code || defaultCourse).trim().slice(0, 16);
+        if (tc && !coursesToEnsure.has(tc)) coursesToEnsure.set(tc, { title: tc, ch: tc.endsWith('L') ? 1 : 3 });
+        if (Array.isArray(r.courses)) {
+          for (const c of r.courses) {
+            const cCode = String(c.course_code || '').trim().slice(0, 16);
+            if (cCode && !coursesToEnsure.has(cCode)) {
+              coursesToEnsure.set(cCode, { title: String(c.course_title || cCode).slice(0, 128), ch: cCode.endsWith('L') ? 1 : 3 });
+            }
+          }
+        }
+
+        if (type !== 'exam_slips' && type !== 'exam_hall_slips' && type !== 'admit_cards') {
+          let regNo = normalizeRegNo(r.registration_no);
+          if (!r.student_id && regNo && !studentByReg.has(regNo)) {
+            const sName = cleanText(r.student_name || r.name) || 'New Student';
+            const fName = cleanText(r.father_name) || 'Guardian';
+            const prog = String(r.program_code || 'BSCS').trim().toUpperCase().slice(0, 16) || 'BSCS';
+            const batch = String(r.batch || 'Fall 2024').trim().slice(0, 16) || 'Fall 2024';
+            const phone = String(r.phone || '').trim().slice(0, 32);
+            const fatherPhone = String(r.father_phone || '').trim().slice(0, 32);
+            if (!missingStudents.some(ms => ms[0] === regNo)) {
+              missingStudents.push([regNo, sName, fName, phone, fatherPhone, prog, batch, semNum, 'Active']);
+            }
+          }
+        }
+      }
+
+      if (coursesToEnsure.size > 0) {
+        const courseVals = Array.from(coursesToEnsure.entries()).map(([code, meta]) => [code, meta.title, meta.ch, 3, 0, 'Computer Science']);
+        for (let i = 0; i < courseVals.length; i += 100) {
+          const chunk = courseVals.slice(i, i + 100);
+          const ph = chunk.map(() => '(?, ?, ?, ?, ?, ?)').join(', ');
+          try {
+            await db.query(`
+              INSERT INTO courses (code, title, credit_hours, lecture_hours, lab_hours, department)
+              VALUES ${ph}
+              ON DUPLICATE KEY UPDATE title = IF(VALUES(title) = code, title, VALUES(title))
+            `, chunk.flat());
+          } catch (e) {}
+        }
+      }
+
+      if (missingStudents.length > 0) {
+        for (let i = 0; i < missingStudents.length; i += 100) {
+          const chunk = missingStudents.slice(i, i + 100);
+          const ph = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
           await db.query(`
             INSERT INTO students (registration_no, name, father_name, phone, father_phone, program_code, batch, current_semester, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Active')
-          `, [regNo, sName, fName, phone, fatherPhone, prog, batch, sem]);
+            VALUES ${ph}
+            ON DUPLICATE KEY UPDATE updated_at = NOW()
+          `, chunk.flat());
         }
-        savedCount++;
-        continue;
-      }
-
-      // 2. Create student if missing for marks/attendance
-      if (!studentId) {
-        let regNo = normalizeRegNo(r.registration_no);
-        if (!regNo) {
-          const normS = normalizeName(r.student_name || r.name);
-          const normF = normalizeName(r.father_name);
-          const [matches] = await db.query(
-            'SELECT id, registration_no FROM students WHERE LOWER(TRIM(name)) = ? AND LOWER(TRIM(father_name)) = ?',
-            [normS, normF]
-          );
-          if (matches.length === 1) {
-            studentId = matches[0].id;
-          }
-        } else {
-          const [existing] = await db.query('SELECT id FROM students WHERE UPPER(TRIM(registration_no)) = ?', [regNo]);
-          if (existing.length > 0) {
-            studentId = existing[0].id;
-          } else {
-            const [newStudent] = await db.query(`
-              INSERT INTO students (registration_no, name, father_name, phone, father_phone, program_code, batch, current_semester, status)
-              VALUES (?, ?, ?, ?, ?, 'BSCS', 'Fall 2024', ?, 'Active')
-            `, [
-              regNo,
-              r.student_name || 'New Student',
-              r.father_name || 'Guardian',
-              r.phone || '',
-              r.father_phone || '',
-              semNum
-            ]);
-            studentId = newStudent.insertId;
-          }
+        const [reloaded] = await db.query('SELECT id, registration_no, name, father_name FROM students');
+        for (const st of reloaded) {
+          const nr = normalizeRegNo(st.registration_no);
+          if (nr) studentByReg.set(nr, st);
         }
       }
 
-      // Auto-ensure course exists for marks/attendance
-      const targetCourse = (r.course_code || course).trim();
-      if (targetCourse) {
-        try {
-          await db.query(`
-            INSERT INTO courses (code, title, credit_hours, lecture_hours, lab_hours, department)
-            VALUES (?, ?, 3, 3, 0, 'General')
-            ON DUPLICATE KEY UPDATE code = code
-          `, [targetCourse, targetCourse]);
-        } catch (e) {
-          // Ignore
-        }
-      }
+      const attendanceBulk = [];
+      const resultsBulk = [];
+      const semestersBulk = [];
+      const slipsBulk = [];
 
-      // 3. Save according to detected type
-      if (type === 'exam_slips' || type === 'exam_hall_slips' || type === 'admit_cards') {
+      for (const r of recordsList) {
+        let studentId = r.student_id;
         const regNo = normalizeRegNo(r.registration_no || r.roll_number);
-        const sName = (r.student_name || '').trim();
-        const fName = (r.father_name || '').trim();
-        const rollNo = (r.roll_number || r.registration_no || '').trim();
-        const prog = (r.program_code || 'BSCS').trim();
-        const sem = Number(r.semester_number) || semNum || 8;
-        const venue = (r.exam_venue || 'Sheikhupura Campus - Examination Hall').trim();
-        const scheduleStr = JSON.stringify(r.schedule || []);
-
-        let matchedStudentId = r.student_id;
-        if (!matchedStudentId && regNo) {
-          const [st] = await db.query('SELECT id FROM students WHERE UPPER(TRIM(registration_no)) = ?', [regNo]);
-          if (st.length > 0) matchedStudentId = st[0].id;
-        }
-        if (!matchedStudentId && sName) {
-          const [st] = await db.query('SELECT id FROM students WHERE LOWER(TRIM(name)) = ?', [sName.toLowerCase()]);
-          if (st.length > 0) matchedStudentId = st[0].id;
+        if (!studentId) {
+          if (regNo && studentByReg.has(regNo)) {
+            studentId = studentByReg.get(regNo).id;
+          } else {
+            const matches = studentsByNames.get(`${normalizeName(r.student_name || r.name)}:::${normalizeName(r.father_name)}`) || [];
+            if (matches.length === 1) studentId = matches[0].id;
+          }
         }
 
-        await db.query(`
-          INSERT INTO exam_hall_slips
-            (upload_id, student_id, registration_no, student_name, father_name, roll_number, program_code, semester_number, exam_venue, schedule_json)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AS new_slip
-          ON DUPLICATE KEY UPDATE
-            student_name = new_slip.student_name,
-            father_name = new_slip.father_name,
-            roll_number = new_slip.roll_number,
-            program_code = new_slip.program_code,
-            exam_venue = new_slip.exam_venue,
-            schedule_json = new_slip.schedule_json,
-            upload_id = new_slip.upload_id
-        `, [uploadId, matchedStudentId || null, regNo || rollNo, sName, fName, rollNo, prog, sem, venue, scheduleStr]);
+        const targetCourse = (r.course_code || defaultCourse).trim().slice(0, 16);
 
-        savedCount++;
-        continue;
-      } else if (type === 'attendance') {
-        const held = Number(r.attendance_held) || 28;
-        const present = Number(r.attendance_present) || 0;
-
-        // Insert or update attendance records
-        // Insert a summary lecture or update
-        await db.query(`
-          INSERT INTO attendance (student_id, course_code, lecture_date, status, remarks, upload_id)
-          VALUES (?, ?, CURDATE(), ?, ?, ?)
-        `, [
-          studentId,
-          targetCourse,
-          present >= held * 0.75 ? 'present' : 'absent',
-          `Imported batch: ${present}/${held} sessions attended`,
-          uploadId
-        ]);
-        savedCount++;
-      } else {
-        // Marks (Results)
-        const recordSem = Number(r.semester_number || r.current_semester) || semNum;
-
-        // Check if multi-course record
-        if (Array.isArray(r.courses) && r.courses.length > 0) {
-          for (const c of r.courses) {
-            const cCode = String(c.course_code || '').trim();
-            if (!cCode) continue;
-
-            // Auto-ensure course exists in courses table
-            try {
-              await db.query(`
-                INSERT INTO courses (code, title, credit_hours, lecture_hours, lab_hours, department)
-                VALUES (?, ?, ?, 3, 0, 'Computer Science') AS new_c
-                ON DUPLICATE KEY UPDATE title = new_c.title
-              `, [cCode, c.course_title || cCode, cCode.endsWith('L') ? 1 : 3]);
-            } catch (e) {}
-
-            const cMarks = Number(c.marks) || 0;
-            const cMax = Number(c.max) || 100;
-            const cPct = calculateSubjectPercentage(cMarks, cMax);
-            const { grade, gradePoint } = getGradeAndPoints(cPct);
-            const finalGrade = c.grade || grade;
-            const isPassed = finalGrade !== 'F' && gradePoint > 0 ? 1 : 0;
-
-            await db.query(`
-              INSERT INTO results (
-                student_id, course_code, semester_number,
-                total_obtained, total_max, percentage, grade, grade_point, is_passed, upload_id
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AS new_res
-              ON DUPLICATE KEY UPDATE
-                total_obtained = new_res.total_obtained,
-                total_max = new_res.total_max,
-                percentage = new_res.percentage,
-                grade = new_res.grade,
-                grade_point = new_res.grade_point,
-                is_passed = new_res.is_passed,
-                upload_id = new_res.upload_id
-            `, [
-              studentId,
-              cCode,
-              recordSem,
-              cMarks,
-              cMax,
-              cPct,
-              finalGrade,
-              gradePoint,
-              isPassed,
-              uploadId
-            ]);
-            savedCount++;
-          }
-
-          // Save Semester GPA if provided
-          if (r.gpa !== null && r.gpa !== undefined && !isNaN(Number(r.gpa))) {
-            try {
-              await db.query(`
-                INSERT INTO semesters (student_id, semester_number, sgpa, earned_ch, total_ch)
-                VALUES (?, ?, ?, 18, 18) AS new_sem
-                ON DUPLICATE KEY UPDATE sgpa = new_sem.sgpa
-              `, [studentId, recordSem, Number(r.gpa)]);
-            } catch (e) {}
-          }
-        } else {
-          // Single-course standard marks
-          const totalMax = Number(r.total_max) || 100;
-          const totalObt = Number(r.total_obtained) || 0;
-          const percentage = calculateSubjectPercentage(totalObt, totalMax);
-          const { grade, gradePoint } = getGradeAndPoints(percentage);
-          const isPassed = gradePoint > 0 ? 1 : 0;
-
-          await db.query(`
-            INSERT INTO results (
-              student_id, course_code, semester_number,
-              assignment_marks, quiz_marks, mid_marks, final_marks,
-              total_obtained, total_max, percentage, grade, grade_point, is_passed, upload_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AS new_res
-            ON DUPLICATE KEY UPDATE
-              assignment_marks = new_res.assignment_marks,
-              quiz_marks = new_res.quiz_marks,
-              mid_marks = new_res.mid_marks,
-              final_marks = new_res.final_marks,
-              total_obtained = new_res.total_obtained,
-              total_max = new_res.total_max,
-              percentage = new_res.percentage,
-              grade = new_res.grade,
-              grade_point = new_res.grade_point,
-              is_passed = new_res.is_passed,
-              upload_id = new_res.upload_id
-          `, [
+        if (type === 'exam_slips' || type === 'exam_hall_slips' || type === 'admit_cards') {
+          const sName = cleanText(r.student_name);
+          const fName = cleanText(r.father_name);
+          const rollNo = String(r.roll_number || r.registration_no || '').trim();
+          const prog = String(r.program_code || 'BSCS').trim().toUpperCase().slice(0, 16);
+          const sem = Number(r.semester_number) || semNum || 8;
+          const venue = String(r.exam_venue || 'Sheikhupura Campus - Examination Hall').trim();
+          const scheduleStr = JSON.stringify(r.schedule || []);
+          slipsBulk.push([uploadId, studentId || null, regNo || rollNo, sName, fName, rollNo, prog, sem, venue, scheduleStr]);
+          savedCount++;
+        } else if (type === 'attendance') {
+          if (!studentId) continue;
+          const held = Number(r.attendance_held) || 28;
+          const present = Number(r.attendance_present) || 0;
+          attendanceBulk.push([
             studentId,
             targetCourse,
-            recordSem,
-            Number(r.assignment_marks) || 0,
-            Number(r.quiz_marks) || 0,
-            Number(r.mid_marks) || 0,
-            Number(r.final_marks) || 0,
-            totalObt,
-            totalMax,
-            percentage,
-            grade,
-            gradePoint,
-            isPassed,
+            new Date().toISOString().split('T')[0],
+            present >= held * 0.75 ? 'present' : 'absent',
+            `Imported batch: ${present}/${held} sessions attended`,
             uploadId
           ]);
           savedCount++;
+        } else {
+          if (!studentId) continue;
+          const recordSem = Number(r.semester_number || r.current_semester) || semNum;
+          if (Array.isArray(r.courses) && r.courses.length > 0) {
+            for (const c of r.courses) {
+              const cCode = String(c.course_code || '').trim().slice(0, 16);
+              if (!cCode) continue;
+              const cMarks = Number(c.marks) || 0;
+              const cMax = Number(c.max) || 100;
+              const cPct = calculateSubjectPercentage(cMarks, cMax);
+              const { grade, gradePoint } = getGradeAndPoints(cPct);
+              const finalGrade = c.grade || grade;
+              const isPassed = finalGrade !== 'F' && gradePoint > 0 ? 1 : 0;
+              resultsBulk.push([studentId, cCode, recordSem, 0, 0, 0, 0, cMarks, cMax, cPct, finalGrade, gradePoint, isPassed, uploadId]);
+              savedCount++;
+            }
+            if (r.gpa !== null && r.gpa !== undefined && !isNaN(Number(r.gpa))) {
+              semestersBulk.push([studentId, recordSem, String(new Date().getFullYear()), recordSem % 2 === 1 ? 'Fall' : 'Spring', Number(r.gpa), 18, 18]);
+            }
+          } else {
+            const totalMax = Number(r.total_max) || 100;
+            const totalObt = Number(r.total_obtained) || 0;
+            const percentage = calculateSubjectPercentage(totalObt, totalMax);
+            const { grade, gradePoint } = getGradeAndPoints(percentage);
+            const isPassed = gradePoint > 0 ? 1 : 0;
+            resultsBulk.push([
+              studentId, targetCourse, recordSem,
+              Number(r.assignment_marks) || 0, Number(r.quiz_marks) || 0,
+              Number(r.mid_marks) || 0, Number(r.final_marks) || 0,
+              totalObt, totalMax, percentage, grade, gradePoint, isPassed, uploadId
+            ]);
+            savedCount++;
+          }
         }
+      }
+
+      // Bulk commit slips
+      for (let i = 0; i < slipsBulk.length; i += 50) {
+        const chunk = slipsBulk.slice(i, i + 50);
+        const ph = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
+        await db.query(`
+          INSERT INTO exam_hall_slips
+            (upload_id, student_id, registration_no, student_name, father_name, roll_number, program_code, semester_number, exam_venue, schedule_json)
+          VALUES ${ph}
+          ON DUPLICATE KEY UPDATE
+            student_id = COALESCE(VALUES(student_id), student_id),
+            student_name = VALUES(student_name),
+            father_name = VALUES(father_name),
+            roll_number = VALUES(roll_number),
+            program_code = VALUES(program_code),
+            exam_venue = VALUES(exam_venue),
+            schedule_json = VALUES(schedule_json),
+            upload_id = VALUES(upload_id)
+        `, chunk.flat());
+      }
+
+      // Bulk commit attendance
+      for (let i = 0; i < attendanceBulk.length; i += 100) {
+        const chunk = attendanceBulk.slice(i, i + 100);
+        const ph = chunk.map(() => '(?, ?, ?, ?, ?, ?)').join(', ');
+        await db.query(`
+          INSERT INTO attendance (student_id, course_code, lecture_date, status, remarks, upload_id)
+          VALUES ${ph}
+        `, chunk.flat());
+      }
+
+      // Bulk commit results
+      for (let i = 0; i < resultsBulk.length; i += 100) {
+        const chunk = resultsBulk.slice(i, i + 100);
+        const ph = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
+        await db.query(`
+          INSERT INTO results (
+            student_id, course_code, semester_number,
+            assignment_marks, quiz_marks, mid_marks, final_marks,
+            total_obtained, total_max, percentage, grade, grade_point, is_passed, upload_id
+          ) VALUES ${ph}
+          ON DUPLICATE KEY UPDATE
+            assignment_marks = VALUES(assignment_marks),
+            quiz_marks = VALUES(quiz_marks),
+            mid_marks = VALUES(mid_marks),
+            final_marks = VALUES(final_marks),
+            total_obtained = VALUES(total_obtained),
+            total_max = VALUES(total_max),
+            percentage = VALUES(percentage),
+            grade = VALUES(grade),
+            grade_point = VALUES(grade_point),
+            is_passed = VALUES(is_passed),
+            upload_id = VALUES(upload_id)
+        `, chunk.flat());
+      }
+
+      // Bulk commit semesters
+      for (let i = 0; i < semestersBulk.length; i += 100) {
+        const chunk = semestersBulk.slice(i, i + 100);
+        const ph = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?)').join(', ');
+        try {
+          await db.query(`
+            INSERT INTO semesters (student_id, semester_number, academic_year, term, sgpa, earned_ch, total_ch)
+            VALUES ${ph}
+            ON DUPLICATE KEY UPDATE sgpa = VALUES(sgpa)
+          `, chunk.flat());
+        } catch (e) {}
       }
     }
 

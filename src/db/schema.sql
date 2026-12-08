@@ -84,8 +84,25 @@ CREATE TABLE IF NOT EXISTS results (
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX idx_results_student_sem (student_id, semester_number),
   INDEX idx_results_course (course_code),
+  UNIQUE KEY uq_student_course_sem (student_id, course_code, semester_number),
   FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
   FOREIGN KEY (course_code) REFERENCES courses(code) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS exam_hall_slips (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  upload_id INT NULL,
+  student_id INT NULL,
+  registration_no VARCHAR(100),
+  student_name VARCHAR(255),
+  father_name VARCHAR(255),
+  roll_number VARCHAR(100),
+  program_code VARCHAR(100),
+  semester_number INT,
+  exam_venue VARCHAR(255),
+  schedule_json TEXT,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_slip (registration_no, semester_number)
 );
 
 CREATE TABLE IF NOT EXISTS semesters (

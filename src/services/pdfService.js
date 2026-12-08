@@ -138,12 +138,20 @@ function generateInterimTranscriptPDF(student, semestersWithCourses = [], overal
         const bg = idx % 2 === 0 ? '#FFFFFF' : '#F5F7F4';
         doc.rect(36, currentY, 523, 13).fill(bg);
 
+        const code = c.course_code || c.courseCode || '';
+        const title = c.title || c.course_title || '';
+        const ch = c.credit_hours || c.creditHours || 3;
+        const obt = c.total_obtained !== undefined ? c.total_obtained : (c.marksObtained || 0);
+        const max = c.total_max !== undefined ? c.total_max : (c.totalMarks || 100);
+        const pct = c.percentage !== undefined ? c.percentage : 0;
+        const gp = c.grade_point !== undefined ? c.grade_point : (c.gradePoint || 0);
+
         doc.fillColor('#334155').fontSize(7.5).font('Helvetica');
-        doc.text(c.course_code, 42, currentY + 2);
-        doc.text((c.title || c.course_title || '').substring(0, 36), 110, currentY + 2);
-        doc.text(String(c.credit_hours || 3), 295, currentY + 2);
-        doc.text(`${c.total_obtained || 0} / ${c.total_max || 100}`, 330, currentY + 2);
-        doc.text(`${c.percentage || 0}%`, 380, currentY + 2);
+        doc.text(code, 42, currentY + 2);
+        doc.text(title.substring(0, 36), 110, currentY + 2);
+        doc.text(String(ch), 295, currentY + 2);
+        doc.text(`${obt} / ${max}`, 330, currentY + 2);
+        doc.text(`${pct}%`, 380, currentY + 2);
 
         // Fail grade in red
         const isF = (c.grade || '').toUpperCase() === 'F';
@@ -151,7 +159,7 @@ function generateInterimTranscriptPDF(student, semestersWithCourses = [], overal
           .text(c.grade || 'P', 435, currentY + 2);
 
         doc.fillColor('#334155').font('Helvetica')
-          .text(Number(c.grade_point || 0).toFixed(2), 485, currentY + 2);
+          .text(Number(gp).toFixed(2), 485, currentY + 2);
 
         currentY += 13;
       });

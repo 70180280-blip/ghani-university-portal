@@ -49,6 +49,13 @@ async function login(req, res) {
     });
   } catch (err) {
     console.error('[Admin Auth] Error during login:', err);
+    const msg = String(err.message || '');
+    if (msg.includes('Database') || msg.includes('MySQL') || msg.includes('ENOTFOUND') || msg.includes('ECONNREFUSED') || msg.includes('ETIMEDOUT')) {
+      return res.status(503).json({
+        success: false,
+        error: 'Database service unavailable: Could not connect to MySQL server (check Aiven / DB_HOST).'
+      });
+    }
     return res.status(500).json({ success: false, error: 'Admin login error.' });
   }
 }
@@ -57,14 +64,13 @@ async function login(req, res) {
  * Admin Logout
  */
 function logout(req, res) {
-  const user = req.session.admin?.username || 'Unknown';
+  const user = req.session?.admin?.username || 'Unknown';
   logAdminAction(user, 'ADMIN_LOGOUT', 'admins', null, 'Logged out from admin portal', req.ip);
 
-  req.session.admin = null;
-  req.session.destroy(() => {
-    res.clearCookie('connect.sid');
-    return res.json({ success: true, message: 'Admin logged out.' });
-  });
+  req.session = null;
+  res.clearCookie('gtiu_sid');
+  res.clearCookie('connect.sid');
+  return res.json({ success: true, message: 'Admin logged out.' });
 }
 
 /**

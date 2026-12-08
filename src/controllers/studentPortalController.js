@@ -720,7 +720,7 @@ async function getPersonalDetails(req, res) {
     const [rows] = await db.query(`
       SELECT s.*, p.name as program_name, p.faculty, p.department
       FROM students s
-      JOIN programs p ON s.program_code = p.code
+      LEFT JOIN programs p ON s.program_code = p.code
       WHERE s.id = ?
     `, [studentId]);
 

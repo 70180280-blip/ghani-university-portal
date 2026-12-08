@@ -147,6 +147,13 @@ async function login(req, res) {
     });
   } catch (err) {
     console.error('[Student Auth] Error during login:', err);
+    const msg = String(err.message || '');
+    if (msg.includes('Database') || msg.includes('MySQL') || msg.includes('ENOTFOUND') || msg.includes('ECONNREFUSED') || msg.includes('ETIMEDOUT')) {
+      return res.status(503).json({
+        success: false,
+        error: 'Database service unavailable: Cloud MySQL server could not be reached. Please check the database status on the Admin Portal.'
+      });
+    }
     return res.status(500).json({ success: false, error: 'Internal server error during authentication.' });
   }
 }
@@ -155,14 +162,10 @@ async function login(req, res) {
  * Handle Student Logout
  */
 function logout(req, res) {
-  req.session.student = null;
-  req.session.destroy((err) => {
-    if (err) {
-      console.error('[Student Auth] Logout error:', err);
-    }
-    res.clearCookie('connect.sid');
-    return res.json({ success: true, message: 'Logged out successfully.' });
-  });
+  req.session = null;
+  res.clearCookie('gtiu_sid');
+  res.clearCookie('connect.sid');
+  return res.json({ success: true, message: 'Logged out successfully.' });
 }
 
 /**
