@@ -163,7 +163,7 @@
     /**
      * Draw the Classic Metallic Meridian Stand & Pedestal Base (Tabletop World Globe)
      */
-    drawDeskGlobeStand() {
+    drawDeskGlobeStand(isLight) {
       const standRadius = this.radius * 1.15;
       const poleArmRadius = this.radius * 1.09;
 
@@ -181,9 +181,9 @@
 
       // Base Pedestal
       const baseGrad = this.ctx.createLinearGradient(baseFootL.x, baseFootL.y, baseFootR.x, baseFootR.y);
-      baseGrad.addColorStop(0, 'rgba(18, 61, 50, 0.45)');
-      baseGrad.addColorStop(0.5, 'rgba(201, 164, 76, 0.85)');
-      baseGrad.addColorStop(1, 'rgba(29, 102, 82, 0.50)');
+      baseGrad.addColorStop(0, isLight ? 'rgba(18, 61, 50, 0.75)' : 'rgba(18, 61, 50, 0.55)');
+      baseGrad.addColorStop(0.5, isLight ? '#B68928' : 'rgba(228, 193, 107, 0.92)');
+      baseGrad.addColorStop(1, isLight ? 'rgba(29, 102, 82, 0.80)' : 'rgba(29, 102, 82, 0.55)');
 
       this.ctx.strokeStyle = baseGrad;
       this.ctx.lineWidth = 3.5;
@@ -198,7 +198,6 @@
       const arcSteps = 32;
       this.ctx.beginPath();
       for (let s = 0; s <= arcSteps; s++) {
-        // Angle along meridian semi-circle from North pole (+PI/2) to South pole (-PI/2) on the left (-X)
         const a = (Math.PI / 2) - (s / arcSteps) * Math.PI;
         const xLoc = -standRadius * Math.cos(a);
         const yLoc = standRadius * Math.sin(a);
@@ -208,18 +207,18 @@
         else this.ctx.lineTo(pt.x, pt.y);
       }
 
-      this.ctx.strokeStyle = 'rgba(201, 164, 76, 0.45)';
+      this.ctx.strokeStyle = isLight ? 'rgba(154, 110, 20, 0.65)' : 'rgba(228, 193, 107, 0.52)';
       this.ctx.lineWidth = 3;
       this.ctx.stroke();
 
       // Outer metallic highlight for meridian ring
-      this.ctx.strokeStyle = 'rgba(221, 232, 225, 0.75)';
+      this.ctx.strokeStyle = isLight ? 'rgba(18, 61, 50, 0.55)' : 'rgba(221, 232, 225, 0.75)';
       this.ctx.lineWidth = 1.2;
       this.ctx.stroke();
 
       // North Pole Spindle Pin
-      this.ctx.fillStyle = '#C9A44C';
-      this.ctx.shadowColor = '#C9A44C';
+      this.ctx.fillStyle = isLight ? '#9A6E14' : '#E4C16B';
+      this.ctx.shadowColor = isLight ? 'rgba(154, 110, 20, 0.5)' : '#E4C16B';
       this.ctx.shadowBlur = 8;
       this.ctx.beginPath();
       this.ctx.arc(northPin.x, northPin.y, 3.5 * northPin.scale, 0, Math.PI * 2);
@@ -236,16 +235,23 @@
     /**
      * Draw 3D Spherical Atmosphere Body & Faint Rotating Longitude Meridians
      */
-    drawGlobeSphere() {
-      // 1. Spherical Body Radial Glow (Deep Emerald & Gold planetary sphere)
+    drawGlobeSphere(isLight) {
+      // 1. Spherical Body Radial Glow (Jewel Emerald & Gold planetary sphere)
       const sphereGrad = this.ctx.createRadialGradient(
         this.centerX - this.radius * 0.28, this.centerY - this.radius * 0.28, 15,
         this.centerX, this.centerY, this.radius
       );
-      sphereGrad.addColorStop(0, 'rgba(201, 164, 76, 0.22)'); // Gold specular highlight quadrant
-      sphereGrad.addColorStop(0.4, 'rgba(29, 102, 82, 0.25)'); // Secondary green body
-      sphereGrad.addColorStop(0.85, 'rgba(18, 61, 50, 0.45)'); // Deep emerald shaded terminator
-      sphereGrad.addColorStop(1, 'rgba(201, 164, 76, 0.18)'); // Gold atmospheric limb glow
+      if (isLight) {
+        sphereGrad.addColorStop(0, 'rgba(255, 255, 255, 0.78)');
+        sphereGrad.addColorStop(0.35, 'rgba(29, 102, 82, 0.16)');
+        sphereGrad.addColorStop(0.85, 'rgba(18, 61, 50, 0.34)');
+        sphereGrad.addColorStop(1, 'rgba(176, 128, 32, 0.26)');
+      } else {
+        sphereGrad.addColorStop(0, 'rgba(228, 193, 107, 0.24)');
+        sphereGrad.addColorStop(0.38, 'rgba(29, 102, 82, 0.34)');
+        sphereGrad.addColorStop(0.85, 'rgba(9, 32, 26, 0.68)');
+        sphereGrad.addColorStop(1, 'rgba(228, 193, 107, 0.22)');
+      }
 
       this.ctx.save();
       this.ctx.fillStyle = sphereGrad;
@@ -254,7 +260,7 @@
       this.ctx.fill();
 
       // Thin atmospheric rim circle
-      this.ctx.strokeStyle = 'rgba(201, 164, 76, 0.40)';
+      this.ctx.strokeStyle = isLight ? 'rgba(18, 61, 50, 0.42)' : 'rgba(228, 193, 107, 0.48)';
       this.ctx.lineWidth = 1.5;
       this.ctx.stroke();
       this.ctx.restore();
@@ -288,7 +294,7 @@
           }
         }
 
-        this.ctx.strokeStyle = 'rgba(59, 130, 246, 0.12)';
+        this.ctx.strokeStyle = isLight ? 'rgba(18, 61, 50, 0.14)' : 'rgba(157, 192, 180, 0.14)';
         this.ctx.lineWidth = 1;
         this.ctx.stroke();
       }
@@ -296,6 +302,7 @@
     }
 
     render() {
+      const isLight = document.documentElement.classList.contains('light');
       // Dynamic resize check
       const currentWidth = this.canvas.clientWidth;
       const currentHeight = this.canvas.clientHeight;
@@ -317,10 +324,10 @@
       this.pitch = Math.max(-0.45, Math.min(0.55, this.pitch));
 
       // 1. Draw Desk Globe Meridian Stand Arc & Base
-      this.drawDeskGlobeStand();
+      this.drawDeskGlobeStand(isLight);
 
       // 2. Draw 3D Globe Spherical Body
-      this.drawGlobeSphere();
+      this.drawGlobeSphere(isLight);
 
       // 3. Collect all 3D Text Characters across all 9 Latitude Rings
       const particles = [];
@@ -335,7 +342,6 @@
 
         for (let i = 0; i < count; i++) {
           const char = text[i];
-          // Natural Left-to-Right English text flow around the globe:
           const lambda = (i / count) * Math.PI * 2 - this.yaw;
 
           const xLoc = ringRadius * Math.sin(lambda);
@@ -363,9 +369,8 @@
       particles.forEach((p) => {
         const isFront = p.z > -10;
         const depthNorm = Math.max(0, Math.min(1, (p.z + this.radius) / (this.radius * 2)));
-        const alpha = Math.max(0.14, Math.min(1.0, 0.22 + depthNorm * 0.78));
+        const alpha = Math.max(0.18, Math.min(1.0, 0.25 + depthNorm * 0.75));
 
-        // Enlarge font size: Equator is largest and most prominent
         const sizeMult = p.isEquator ? 1.15 : (p.ringIndex === 3 || p.ringIndex === 5 ? 1.05 : 0.95);
         const effectiveSize = Math.round(this.baseFontSize * sizeMult * p.scale);
 
@@ -376,19 +381,31 @@
         this.ctx.textBaseline = 'middle';
 
         if (isFront) {
-          // Front characters: Ultra-bold, brilliant pure white & gold with emerald neon glow
-          if (depthNorm > 0.65) {
-            this.ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
-            this.ctx.shadowColor = 'rgba(201, 164, 76, 0.95)';
-            this.ctx.shadowBlur = 10 * p.scale;
+          if (isLight) {
+            if (depthNorm > 0.62) {
+              this.ctx.fillStyle = `rgba(13, 50, 40, ${alpha})`;
+              this.ctx.shadowColor = 'rgba(201, 164, 76, 0.45)';
+              this.ctx.shadowBlur = 4 * p.scale;
+            } else {
+              this.ctx.fillStyle = `rgba(154, 110, 20, ${alpha})`;
+              this.ctx.shadowColor = 'rgba(255, 255, 255, 0.6)';
+              this.ctx.shadowBlur = 3 * p.scale;
+            }
           } else {
-            this.ctx.fillStyle = `rgba(201, 164, 76, ${alpha})`;
-            this.ctx.shadowColor = 'rgba(29, 102, 82, 0.85)';
-            this.ctx.shadowBlur = 8 * p.scale;
+            if (depthNorm > 0.65) {
+              this.ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+              this.ctx.shadowColor = 'rgba(228, 193, 107, 0.92)';
+              this.ctx.shadowBlur = 10 * p.scale;
+            } else {
+              this.ctx.fillStyle = `rgba(228, 193, 107, ${alpha})`;
+              this.ctx.shadowColor = 'rgba(29, 102, 82, 0.85)';
+              this.ctx.shadowBlur = 8 * p.scale;
+            }
           }
         } else {
-          // Rear characters: Subdued emerald fading gracefully behind the globe
-          this.ctx.fillStyle = `rgba(29, 102, 82, ${alpha * 0.35})`;
+          this.ctx.fillStyle = isLight
+            ? `rgba(29, 102, 82, ${alpha * 0.22})`
+            : `rgba(29, 102, 82, ${alpha * 0.35})`;
           this.ctx.shadowBlur = 0;
         }
 
@@ -404,15 +421,15 @@
 
         // Luminous GU Core Text
         this.ctx.font = '900 24px "Inter", sans-serif';
-        this.ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
-        this.ctx.shadowColor = 'rgba(201, 164, 76, 0.95)';
-        this.ctx.shadowBlur = 16;
+        this.ctx.fillStyle = isLight ? '#0F382C' : 'rgba(255, 255, 255, 0.96)';
+        this.ctx.shadowColor = isLight ? 'rgba(255, 255, 255, 0.85)' : 'rgba(228, 193, 107, 0.95)';
+        this.ctx.shadowBlur = isLight ? 10 : 16;
         this.ctx.fillText('GU', this.centerX, this.centerY - 2);
 
         // Core Subtitle
         this.ctx.font = '800 9px "Inter", sans-serif';
-        this.ctx.fillStyle = 'rgba(201, 164, 76, 0.95)';
-        this.ctx.shadowBlur = 6;
+        this.ctx.fillStyle = isLight ? '#9A6E14' : '#E4C16B';
+        this.ctx.shadowBlur = isLight ? 4 : 6;
         this.ctx.fillText('EST. 2026', this.centerX, this.centerY + 16);
         this.ctx.restore();
       }
