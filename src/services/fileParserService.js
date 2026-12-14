@@ -69,63 +69,19 @@ async function parseUploadedFile(filePath, originalName = '', mimeType = '') {
     };
   }
 
-  // 2. PDF Documents
+  // 2. PDF Documents (Serverless-safe pdf2json + pdf-parse with inline worker)
   if (ext === '.pdf' || mimeType.includes('pdf')) {
-    const dataBuffer = fs.readFileSync(filePath);
-    try {
-      let fullText = '';
-      if (typeof pdfModule === 'function') {
-        const data = await pdfModule(dataBuffer);
-        fullText = data.text || '';
-      } else if (pdfModule.PDFParse) {
-        const parser = new pdfModule.PDFParse({ data: dataBuffer });
-        await parser.load();
-        const textResult = await parser.getText();
-        await parser.destroy();
-        fullText = typeof textResult === 'string' ? textResult : (textResult.text || '');
-      }
-
-      // Check if scanned PDF (text is essentially empty or less than 20 characters)
-      if (fullText.trim().length < 20) {
-        return {
-          text: fullText,
-          fileType: 'pdf',
-          isScanned: true,
-          buffer: dataBuffer,
-          mimeType: 'application/pdf'
-        };
-      }
-
-      let structured = null;
-      if (/exam\s*hall\s*slip|examination\s*schedule|admit\s*card|hall\s*slip/i.test(fullText + ' ' + originalName)) {
-        try {
-          structured = parseExamHallSlips(fullText, originalName);
-        } catch (slipErr) {
-          console.warn('[FileParser] Exam hall slip parsing notice:', slipErr.message);
-        }
-      }
-
-      return {
-        text: fullText,
-        fileType: 'pdf',
-        structuredData: structured,
-        isScanned: false
-      };
-    } catch (err) {
-      // If parsing failed, treat as scanned document for Gemini vision
-      return {
-        text: '',
-        fileType: 'pdf',
-        isScanned: true,
-        buffer: dataBuffer,
-        mimeType: 'application/pdf'
-      };
-    }
+    const { extractPdfSmart } = require('./universalExplorerService');
+    const pdfRes = await extractPdfSmart(filePath, originalName, pdfModule);
+    pdfRes.filePath = filePath;
+    pdfRes.originalName = originalName;
+    return pdfRes;
   }
 
   // 3. Excel spreadsheets (.xlsx, .xls, .csv)
   if (ext === '.xlsx' || ext === '.xls' || ext === '.csv' || mimeType.includes('spreadsheet') || mimeType.includes('excel')) {
     try {
+      const { extractAllSheetsFromWorkbook } = require('./universalExplorerService');
       const workbook = XLSX.readFile(filePath);
       let combinedText = '';
       const sheetSummaries = [];
@@ -144,12 +100,23 @@ async function parseUploadedFile(filePath, originalName = '', mimeType = '') {
         console.warn('[FileParser] Smart spreadsheet parsing notice:', err.message);
       }
 
+      const workbookScan = extractAllSheetsFromWorkbook(filePath, originalName);
+      if (!structured || !Array.isArray(structured.records) || structured.records.length === 0) {
+        structured = workbookScan.bestResult;
+      }
+
       return {
         text: combinedText,
+        rawTextPreview: combinedText.slice(0, 50000),
         fileType: 'excel',
         sheets: sheetSummaries,
         structuredData: structured,
-        isScanned: false
+        isScanned: false,
+        fileMeta: {
+          sheetCount: sheetSummaries.length,
+          sheets: workbookScan.sheets,
+          charCount: combinedText.length
+        }
       };
     } catch (err) {
       throw new Error(`Failed to parse Excel spreadsheet: ${err.message}`);
@@ -159,6 +126,7 @@ async function parseUploadedFile(filePath, originalName = '', mimeType = '') {
   // 4. PowerPoint Presentations (.pptx)
   if (ext === '.pptx' || ext === '.ppt' || mimeType.includes('presentation') || mimeType.includes('powerpoint')) {
     try {
+      const { detectStructuredFromText } = require('./universalExplorerService');
       const parsedData = await officeparser.parseOffice(filePath);
       let rawText = '';
       if (typeof parsedData === 'string') {
@@ -169,23 +137,38 @@ async function parseUploadedFile(filePath, originalName = '', mimeType = '') {
         rawText = JSON.stringify(parsedData);
       }
 
+      const structured = detectStructuredFromText(rawText, originalName);
       return {
         text: rawText,
+        rawTextPreview: rawText.slice(0, 50000),
         fileType: 'powerpoint',
-        isScanned: false
+        structuredData: structured,
+        isScanned: false,
+        fileMeta: {
+          charCount: rawText.length,
+          lineCount: rawText.split(/\r?\n/).filter(Boolean).length
+        }
       };
     } catch (err) {
       throw new Error(`Failed to parse PowerPoint presentation: ${err.message}`);
     }
   }
 
-  // 5. Plain Text fallback
+  // 5. Plain Text / TSV fallback
   if (ext === '.txt' || ext === '.tsv') {
+    const { detectStructuredFromText } = require('./universalExplorerService');
     const text = fs.readFileSync(filePath, 'utf8');
+    const structured = detectStructuredFromText(text, originalName);
     return {
       text,
+      rawTextPreview: text.slice(0, 50000),
       fileType: 'text',
-      isScanned: false
+      structuredData: structured,
+      isScanned: false,
+      fileMeta: {
+        charCount: text.length,
+        lineCount: text.split(/\r?\n/).filter(Boolean).length
+      }
     };
   }
 

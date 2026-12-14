@@ -56,8 +56,9 @@ router.use(requireAdminAuth);
 router.get('/stats', adminPortalController.getDashboardStats);
 router.post('/upload', upload.single('file'), adminPortalController.uploadFile);
 router.post('/upload/confirm', adminPortalController.confirmUpload);
-router.delete('/upload/:id', adminPortalController.deleteUpload);
 router.get('/upload/history', adminPortalController.getUploadHistory);
+router.get('/upload/:id', adminPortalController.getUploadDetails);
+router.delete('/upload/:id', adminPortalController.deleteUpload);
 
 router.get('/students', adminPortalController.getAllStudents);
 router.get('/courses', adminPortalController.getAllCourses);

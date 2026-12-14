@@ -19,6 +19,12 @@ let currentAdmin = null;
 let currentPreviewUploadId = null;
 let currentPreviewRecords = [];
 let currentPreviewType = 'students';
+let currentRawTextPreview = '';
+let currentFileMeta = null;
+let currentPreviewColumns = null;
+let currentPreviewFilename = '';
+let currentPreviewStatus = 'preview';
+let currentEditRecordIdx = -1;
 
 /**
  * Robust Admin Fetch wrapper:
@@ -499,7 +505,7 @@ window.confirmPreviewData = async function() {
     confirmBtn.className = 'px-6 py-2.5 bg-amber-600 text-white rounded-xl text-xs font-bold transition shadow-lg flex items-center gap-2 cursor-wait';
     confirmBtn.innerHTML = `
       <div class="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent"></div>
-      <span id="confirm-btn-label">Committing data to MySQL Database...</span>
+      <span id="confirm-btn-label">Committing data to Cloud Database...</span>
     `;
   }
 
@@ -517,6 +523,7 @@ window.confirmPreviewData = async function() {
 
     if (data.success) {
       isConfirmedSuccess = true;
+      currentPreviewStatus = 'confirmed';
       const savedCount = data.savedCount || currentPreviewRecords.length;
 
       // 1. Permanently update button to GREEN "Thank You - Data Successfully Saved in Database"
@@ -525,7 +532,7 @@ window.confirmPreviewData = async function() {
         confirmBtn.className = 'px-6 py-2.5 bg-emerald-500 text-slate-950 font-black rounded-xl text-xs shadow-[0_0_25px_rgba(16,185,129,0.9)] flex items-center gap-2 cursor-default transition';
         confirmBtn.innerHTML = `
           <svg class="w-4 h-4 text-slate-950" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg>
-          <span id="confirm-btn-label">✓ Thank You - Data Successfully Saved in Database</span>
+          <span id="confirm-btn-label">✓ Saved in University Database</span>
         `;
       }
 
@@ -533,7 +540,7 @@ window.confirmPreviewData = async function() {
       const indDot = document.getElementById('preview-indicator-dot');
       if (indDot) indDot.className = 'w-3 h-3 rounded-full bg-emerald-400';
       const hText = document.getElementById('preview-heading-text');
-      if (hText) hText.innerText = 'Extracted Data Preview (✓ Successfully Saved to MySQL Database)';
+      if (hText) hText.innerText = 'Extracted Data Preview (✓ Successfully Saved to Cloud Database)';
 
       // 2. Render prominent Success Banner at top of preview area
       const successContainer = document.getElementById('commit-success-container');
@@ -547,21 +554,25 @@ window.confirmPreviewData = async function() {
               <div>
                 <h4 class="text-base font-black text-white flex items-center gap-2">
                   <span>Thank You for Submitting the Data!</span>
-                  <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-400 text-slate-950">✓ Committed to MySQL</span>
+                  <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-400 text-slate-950">✓ Committed to Database</span>
                 </h4>
                 <p class="text-xs text-emerald-200 mt-1">
-                  All <strong>${savedCount} records</strong> have been successfully processed and permanently stored into the Cloud MySQL database.
+                  All <strong>${savedCount} records</strong> have been successfully processed and permanently stored into the Cloud Postgres database.
                 </p>
               </div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <button onclick="window.switchAdminTab('students')" class="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-xl text-xs shadow-lg transition flex items-center gap-1.5">
-                <span>Open Student Registry (${savedCount})</span>
+                <span>Open Student Registry</span>
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
               </button>
             </div>
           </div>
         `;
+      }
+
+      if (typeof window.loadUploadHistory === 'function') {
+        window.loadUploadHistory();
       }
 
       // 3. Update all table row validation badges to "✓ Saved in Database"
@@ -602,47 +613,327 @@ window.updatePreviewRow = function(idx, field, value) {
   }
 };
 
-window.editPreviewRecord = function(idx) {
-  const r = currentPreviewRecords[idx];
-  if (!r) return;
-
-  if (currentPreviewType === 'exam_slips') {
-    const newName = prompt('Edit Student Name:', r.student_name);
-    if (newName !== null) r.student_name = newName.trim();
-    const newFather = prompt('Edit Father Name:', r.father_name);
-    if (newFather !== null) r.father_name = newFather.trim();
-    const newRoll = prompt('Edit Roll / Reg Number:', r.roll_number || r.registration_no);
-    if (newRoll !== null) {
-      r.roll_number = newRoll.trim();
-      r.registration_no = newRoll.trim();
-    }
-    const newVenue = prompt('Edit Examination Venue:', r.exam_venue || 'Sheikhupura Campus - Examination Hall');
-    if (newVenue !== null) r.exam_venue = newVenue.trim();
-  } else if (r.courses && r.courses.length > 0) {
-    const newName = prompt('Edit Student Name:', r.student_name);
-    if (newName !== null) r.student_name = newName.trim();
-    const newFather = prompt('Edit Father Name:', r.father_name);
-    if (newFather !== null) r.father_name = newFather.trim();
-    const newReg = prompt('Edit Registration Number:', r.registration_no);
-    if (newReg !== null) r.registration_no = newReg.trim();
-    const newGpa = prompt('Edit Semester SGPA:', r.gpa !== null ? r.gpa : '2.67');
-    if (newGpa !== null && !isNaN(Number(newGpa))) r.gpa = Number(newGpa);
-  } else {
-    const newName = prompt('Edit Student Name:', r.student_name);
-    if (newName !== null) r.student_name = newName.trim();
-    const newFather = prompt('Edit Father Name:', r.father_name);
-    if (newFather !== null) r.father_name = newFather.trim();
-    const newMarks = prompt('Edit Total Obtained Marks:', r.total_obtained || 0);
-    if (newMarks !== null && !isNaN(Number(newMarks))) r.total_obtained = Number(newMarks);
+window.toggleRawExplorer = function(forceState) {
+  const panel = document.getElementById('raw-file-explorer-panel');
+  if (!panel) return;
+  const shouldOpen = typeof forceState === 'boolean' ? forceState : panel.classList.contains('hidden');
+  panel.classList.toggle('hidden', !shouldOpen);
+  if (shouldOpen) {
+    window.filterRawExplorerText(document.getElementById('raw-explorer-search')?.value || '');
   }
+};
 
-  // Re-render preview table with updated values
-  renderPreview({
+window.filterRawExplorerText = function(query) {
+  const pre = document.getElementById('raw-explorer-content');
+  if (!pre) return;
+  const full = currentRawTextPreview || '';
+  if (!full.trim()) {
+    pre.textContent = 'No raw text extracted from this upload (e.g. image-only document parsed into structured fields below).';
+    return;
+  }
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) {
+    pre.textContent = full;
+    return;
+  }
+  const filteredLines = full.split(/\r?\n/).filter(l => l.toLowerCase().includes(q));
+  pre.textContent = filteredLines.length
+    ? filteredLines.join('\n')
+    : `No lines matching "${query}" in extracted text.`;
+};
+
+window.deletePreviewRecord = function(idx) {
+  if (idx < 0 || idx >= currentPreviewRecords.length) return;
+  currentPreviewRecords.splice(idx, 1);
+  rerenderCurrentPreview();
+  if (typeof window.showAdminToast === 'function') {
+    window.showAdminToast('Row removed from preview. Click Confirm / Save Changes to apply.');
+  }
+};
+
+function rerenderCurrentPreview() {
+  renderPreviewTable({
+    uploadId: currentPreviewUploadId,
+    filename: currentPreviewFilename,
     detectedType: currentPreviewType,
-    summary: document.getElementById('preview-summary-text')?.innerText || '',
+    status: currentPreviewStatus,
+    summary: document.getElementById('preview-summary-text')?.dataset?.rawSummary || '',
+    columns: currentPreviewColumns,
+    rawTextPreview: currentRawTextPreview,
+    fileMeta: currentFileMeta,
     records: currentPreviewRecords
   });
-  window.showAdminToast('Record updated in preview! Click "Confirm & Commit to Database" to save to MySQL.');
+}
+
+function getPreviewModalFieldsForType(type, sample) {
+  const t = String(type || '').toLowerCase();
+  if (t === 'exam_slips' || t === 'exam_hall_slips' || t === 'admit_cards') {
+    return [
+      { key: 'registration_no', label: 'Registration No', type: 'text' },
+      { key: 'roll_number', label: 'Roll Number', type: 'text' },
+      { key: 'student_name', label: 'Student Name', type: 'text' },
+      { key: 'father_name', label: 'Father Name', type: 'text' },
+      { key: 'semester', label: 'Semester', type: 'text' },
+      { key: 'program', label: 'Program', type: 'text' },
+      { key: 'exam_venue', label: 'Exam Venue', type: 'text', full: true }
+    ];
+  }
+  if (t === 'students' || t === 'student_list') {
+    return [
+      { key: 'registration_no', label: 'Registration No', type: 'text' },
+      { key: 'student_name', label: 'Student Name', type: 'text' },
+      { key: 'father_name', label: 'Father Name', type: 'text' },
+      { key: 'phone', label: 'Student Phone', type: 'text' },
+      { key: 'father_phone', label: 'Father Phone', type: 'text' },
+      { key: 'program_code', label: 'Program', type: 'text' },
+      { key: 'batch', label: 'Batch', type: 'text' },
+      { key: 'current_semester', label: 'Semester', type: 'number' }
+    ];
+  }
+  if (t === 'attendance') {
+    return [
+      { key: 'registration_no', label: 'Registration No', type: 'text' },
+      { key: 'student_name', label: 'Student Name', type: 'text' },
+      { key: 'father_name', label: 'Father Name', type: 'text' },
+      { key: 'course_code', label: 'Course Code', type: 'text' },
+      { key: 'attendance_held', label: 'Classes Held', type: 'number' },
+      { key: 'attendance_present', label: 'Classes Attended', type: 'number' }
+    ];
+  }
+  if (t === 'timetable') {
+    return [
+      { key: 'day', label: 'Day', type: 'text' },
+      { key: 'time_slot', label: 'Time Slot', type: 'text' },
+      { key: 'course_code', label: 'Course Code', type: 'text' },
+      { key: 'course_name', label: 'Course Title', type: 'text' },
+      { key: 'instructor', label: 'Instructor', type: 'text' },
+      { key: 'room', label: 'Room / Venue', type: 'text' },
+      { key: 'semester', label: 'Semester', type: 'text' }
+    ];
+  }
+  if (t === 'registered_courses' || t === 'courses') {
+    return [
+      { key: 'course_code', label: 'Course Code', type: 'text' },
+      { key: 'course_name', label: 'Course Title', type: 'text', full: true },
+      { key: 'credit_hours', label: 'Credit Hours', type: 'number' },
+      { key: 'semester', label: 'Semester', type: 'number' },
+      { key: 'program_code', label: 'Program', type: 'text' }
+    ];
+  }
+  if (Array.isArray(sample?.courses) && sample.courses.length > 0) {
+    return [
+      { key: 'registration_no', label: 'Registration No', type: 'text' },
+      { key: 'student_name', label: 'Student Name', type: 'text' },
+      { key: 'father_name', label: 'Father Name', type: 'text' },
+      { key: 'semester_number', label: 'Semester', type: 'number' },
+      { key: 'gpa', label: 'Semester SGPA', type: 'number' }
+    ];
+  }
+  if (t === 'raw_table') {
+    const cols = Array.isArray(currentPreviewColumns) && currentPreviewColumns.length
+      ? currentPreviewColumns
+      : Object.keys(sample || {})
+          .filter(k => !['flags', 'needsReview', 'hasErrors', 'student_id', '_row_index', 'confidence'].includes(k))
+          .map(k => ({ key: k, label: k.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) }));
+    return cols.map(c => ({ key: c.key, label: c.label, type: 'text' }));
+  }
+  return [
+    { key: 'registration_no', label: 'Registration No', type: 'text' },
+    { key: 'student_name', label: 'Student Name', type: 'text' },
+    { key: 'father_name', label: 'Father Name', type: 'text' },
+    { key: 'course_code', label: 'Course Code', type: 'text' },
+    { key: 'assignment_marks', label: 'Assignment', type: 'number' },
+    { key: 'quiz_marks', label: 'Quiz', type: 'number' },
+    { key: 'mid_marks', label: 'Midterm', type: 'number' },
+    { key: 'final_marks', label: 'Final Exam', type: 'number' },
+    { key: 'total_obtained', label: 'Total Obtained', type: 'number' }
+  ];
+}
+
+window.openPreviewRecordEditor = function(idx) {
+  currentEditRecordIdx = idx;
+  const isNew = idx < 0;
+  const r = isNew ? {} : (currentPreviewRecords[idx] || {});
+  const modal = document.getElementById('preview-edit-modal');
+  const titleEl = document.getElementById('preview-edit-modal-title');
+  const subEl = document.getElementById('preview-edit-modal-subtitle');
+  const body = document.getElementById('preview-edit-modal-body');
+  if (!modal || !body) return;
+
+  titleEl.textContent = isNew ? 'Add New Row to Extracted Preview' : 'Edit Extracted File Record';
+  subEl.textContent = `${String(currentPreviewType || 'data').toUpperCase()} • ${currentPreviewFilename || 'Uploaded Document'}`;
+
+  const fields = getPreviewModalFieldsForType(currentPreviewType, r);
+  let html = '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">';
+  fields.forEach(f => {
+    const val = f.key === 'semester' ? (r.semester || r.semester_number || '') : (r[f.key] ?? '');
+    html += `
+      <div class="${f.full ? 'sm:col-span-2' : ''}">
+        <label class="block text-[11px] font-semibold text-slate-300 mb-1">${escapeHtml(f.label)}</label>
+        <input data-preview-field="${escapeHtml(f.key)}" type="${f.type === 'number' ? 'number' : 'text'}" step="any" value="${escapeHtml(String(val))}"
+               class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#0B4A78] focus:ring-1 focus:ring-[#C89028]" />
+      </div>
+    `;
+  });
+  html += '</div>';
+
+  // Nested exam slip papers editor
+  const papers = Array.isArray(r.schedule) && r.schedule.length ? r.schedule : (Array.isArray(r.courses) ? r.courses : null);
+  const tLower = String(currentPreviewType || '').toLowerCase();
+  if ((tLower === 'exam_slips' || tLower === 'exam_hall_slips' || tLower === 'admit_cards') && (papers || isNew)) {
+    const list = papers || [];
+    html += `
+      <div class="pt-3 border-t border-slate-800 space-y-2">
+        <div class="flex items-center justify-between">
+          <h4 class="text-xs font-bold text-[#E8C068]">Scheduled Papers (${list.length})</h4>
+          <button type="button" onclick="window.addModalPaperRow()" class="px-2.5 py-1 bg-[#0B4A78] hover:bg-[#003050] text-white rounded-lg text-[11px] font-bold">+ Add Paper</button>
+        </div>
+        <div id="modal-papers-list" class="space-y-2">
+          ${list.map((p, pi) => `
+            <div class="grid grid-cols-12 gap-1.5 items-center bg-slate-800/60 p-2 rounded-lg border border-slate-700" data-paper-row="${pi}">
+              <input data-p="date" value="${escapeHtml(p.date || '')}" placeholder="Date" class="col-span-2 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[11px] text-white" />
+              <input data-p="day" value="${escapeHtml(p.day || '')}" placeholder="Day" class="col-span-2 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[11px] text-white" />
+              <input data-p="time" value="${escapeHtml(p.time || '')}" placeholder="Time" class="col-span-2 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[11px] text-white" />
+              <input data-p="course_code" value="${escapeHtml(p.course_code || '')}" placeholder="Code" class="col-span-2 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[11px] text-sky-300 font-bold" />
+              <input data-p="course_title" value="${escapeHtml(p.course_title || '')}" placeholder="Course Title" class="col-span-3 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[11px] text-white" />
+              <button type="button" onclick="this.closest('[data-paper-row]').remove()" class="col-span-1 text-red-400 hover:text-red-300 text-xs font-bold text-center">✕</button>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  } else if (Array.isArray(r.courses) && r.courses.length > 0) {
+    html += `
+      <div class="pt-3 border-t border-slate-800 space-y-2">
+        <h4 class="text-xs font-bold text-[#E8C068]">Course Marks (${r.courses.length})</h4>
+        <div id="modal-marks-courses-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          ${r.courses.map((c, ci) => `
+            <div class="flex items-center gap-2 bg-slate-800/60 p-2 rounded-lg border border-slate-700" data-course-mark-row="${ci}">
+              <input data-cm="course_code" value="${escapeHtml(c.course_code || '')}" class="w-20 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[11px] text-sky-300 font-bold" />
+              <input data-cm="marks" type="number" step="0.5" value="${Number(c.marks || 0)}" class="w-16 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[11px] text-white text-center" />
+              <input data-cm="grade" value="${escapeHtml(c.grade || '')}" class="w-14 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[11px] text-emerald-300 text-center font-bold" />
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  body.innerHTML = html;
+  modal.classList.remove('hidden');
+};
+
+window.addModalPaperRow = function() {
+  const list = document.getElementById('modal-papers-list');
+  if (!list) return;
+  const div = document.createElement('div');
+  div.className = 'grid grid-cols-12 gap-1.5 items-center bg-slate-800/60 p-2 rounded-lg border border-slate-700';
+  div.setAttribute('data-paper-row', String(list.children.length));
+  div.innerHTML = `
+    <input data-p="date" placeholder="Date" class="col-span-2 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[11px] text-white" />
+    <input data-p="day" placeholder="Day" class="col-span-2 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[11px] text-white" />
+    <input data-p="time" placeholder="09:00 AM" class="col-span-2 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[11px] text-white" />
+    <input data-p="course_code" placeholder="CS401" class="col-span-2 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[11px] text-sky-300 font-bold" />
+    <input data-p="course_title" placeholder="Course Title" class="col-span-3 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[11px] text-white" />
+    <button type="button" onclick="this.closest('[data-paper-row]').remove()" class="col-span-1 text-red-400 hover:text-red-300 text-xs font-bold text-center">✕</button>
+  `;
+  list.appendChild(div);
+};
+
+window.closePreviewEditModal = function() {
+  const modal = document.getElementById('preview-edit-modal');
+  if (modal) modal.classList.add('hidden');
+};
+
+window.savePreviewRecordModal = function() {
+  const body = document.getElementById('preview-edit-modal-body');
+  if (!body) return;
+  const isNew = currentEditRecordIdx < 0;
+  const target = isNew ? { flags: [] } : { ...(currentPreviewRecords[currentEditRecordIdx] || {}) };
+
+  body.querySelectorAll('[data-preview-field]').forEach(inp => {
+    const key = inp.getAttribute('data-preview-field');
+    const val = inp.type === 'number' && inp.value !== '' ? Number(inp.value) : inp.value.trim();
+    target[key] = val;
+    if (key === 'semester' && val) target.semester_number = parseInt(val, 10) || val;
+    if (key === 'attendance_present' || key === 'attendance_held') {
+      const h = Number(target.attendance_held || 0);
+      const p = Number(target.attendance_present || 0);
+      target.attendance_percentage = h > 0 ? Math.round((p / h) * 1000) / 10 : 0;
+    }
+  });
+
+  const paperRows = body.querySelectorAll('[data-paper-row]');
+  if (paperRows.length > 0 || document.getElementById('modal-papers-list')) {
+    const updatedPapers = [];
+    paperRows.forEach((rowEl, i) => {
+      const obj = { sr: i + 1 };
+      rowEl.querySelectorAll('[data-p]').forEach(el => {
+        obj[el.getAttribute('data-p')] = el.value.trim();
+      });
+      if (obj.course_code || obj.course_title) updatedPapers.push(obj);
+    });
+    target.courses = updatedPapers;
+    target.schedule = updatedPapers;
+  }
+
+  const courseMarkRows = body.querySelectorAll('[data-course-mark-row]');
+  if (courseMarkRows.length > 0 && Array.isArray(target.courses)) {
+    courseMarkRows.forEach((rowEl, i) => {
+      if (!target.courses[i]) return;
+      rowEl.querySelectorAll('[data-cm]').forEach(el => {
+        const k = el.getAttribute('data-cm');
+        target.courses[i][k] = k === 'marks' ? Number(el.value || 0) : el.value.trim();
+      });
+    });
+  }
+
+  if (isNew) {
+    currentPreviewRecords.push(target);
+  } else {
+    currentPreviewRecords[currentEditRecordIdx] = target;
+  }
+
+  window.closePreviewEditModal();
+  rerenderCurrentPreview();
+  if (typeof window.showAdminToast === 'function') {
+    window.showAdminToast('Preview updated! Click "Confirm & Commit to Database" to save permanently.');
+  }
+};
+
+window.editPreviewRecord = function(idx) {
+  window.openPreviewRecordEditor(idx);
+};
+
+window.openUploadExplorer = async function(uploadId) {
+  try {
+    const res = await adminFetch(`/api/admin/upload/${uploadId}`);
+    const data = await res.json();
+    if (!data.success || !data.upload) {
+      alert(data.error || 'Could not load uploaded file details.');
+      return;
+    }
+    const u = data.upload;
+    window.switchAdminTab('upload');
+    renderPreviewTable({
+      uploadId: u.id,
+      filename: u.filename,
+      fileType: u.fileType,
+      detectedType: u.detectedType,
+      status: u.status,
+      summary: u.summary,
+      courseCode: u.courseCode,
+      columns: u.columns,
+      rawTextPreview: u.rawTextPreview,
+      fileMeta: u.fileMeta,
+      warnings: u.warnings,
+      records: u.records || []
+    });
+    const area = document.getElementById('upload-preview-area');
+    if (area) area.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (err) {
+    alert(`Failed to open file explorer: ${err.message}`);
+  }
 };
 
 window.loadAtRiskReport = async function() {
@@ -729,7 +1020,7 @@ window.filterStudentTable = function(query) {
 window.loadStudentManager = async function() {
   const container = document.getElementById('student-manager-container');
   if (!container) return;
-  container.innerHTML = '<div class="p-6 text-center text-slate-400"><div class="inline-block animate-spin rounded-full h-5 w-5 border-b-2 border-sky-400 mb-2"></div><br/>Loading student registry from MySQL...</div>';
+  container.innerHTML = '<div class="p-6 text-center text-slate-400"><div class="inline-block animate-spin rounded-full h-5 w-5 border-b-2 border-sky-400 mb-2"></div><br/>Loading student registry from database...</div>';
 
   try {
     const res = await adminFetch('/api/admin/students');
@@ -755,7 +1046,7 @@ window.loadStudentManager = async function() {
             <span class="px-3 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 font-bold text-xs border border-emerald-500/30">
               Total Students: ${data.students.length}
             </span>
-            <span class="text-xs text-slate-400 hidden sm:inline">All profiles synced with MySQL</span>
+            <span class="text-xs text-slate-400 hidden sm:inline">All profiles synced with Cloud Database</span>
           </div>
           <input type="text" id="student-search-box" oninput="window.filterStudentTable(this.value)" placeholder="Search by Name, Reg No or Father Name..." class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-slate-500 w-72 focus:outline-none focus:border-sky-500" />
         </div>
@@ -1044,8 +1335,11 @@ window.loadUploadHistory = async function() {
               ${(u.status || 'preview').toUpperCase()} (${u.record_count} records)
             </span>
           </td>
-          <td class="py-2.5 px-3 text-right">
+          <td class="py-2.5 px-3 text-right whitespace-nowrap space-x-1.5">
             ${!isDeleted ? `
+              <button onclick="window.openUploadExplorer(${u.id})" class="px-2.5 py-1 bg-[#0B4A78]/30 hover:bg-[#0B4A78] text-sky-300 hover:text-white rounded text-[11px] font-semibold transition border border-[#0B4A78]/50">
+                👁️ Open / Explore
+              </button>
               <button onclick="window.handleDeleteUpload(${u.id})" class="px-2.5 py-1 bg-red-600/20 hover:bg-red-600 text-red-300 hover:text-white rounded text-[11px] font-semibold transition border border-red-500/30">
                 Rollback / Delete
               </button>
@@ -1210,30 +1504,50 @@ async function handleFileUpload(e) {
 
 function renderPreviewTable(data) {
   currentPreviewUploadId = data.uploadId;
-  currentPreviewRecords = data.records;
-  currentPreviewType = data.detectedType;
+  currentPreviewRecords = Array.isArray(data.records) ? data.records : [];
+  currentPreviewType = data.detectedType || 'marks';
+  currentRawTextPreview = typeof data.rawTextPreview === 'string' ? data.rawTextPreview : '';
+  currentFileMeta = data.fileMeta || null;
+  currentPreviewColumns = data.columns || null;
+  currentPreviewFilename = data.filename || currentPreviewFilename || 'Uploaded File';
+  currentPreviewStatus = data.status || 'preview';
 
   const previewArea = document.getElementById('upload-preview-area');
   const tableContainer = document.getElementById('preview-table-container');
   const summaryText = document.getElementById('preview-summary-text');
+  const metaBadges = document.getElementById('preview-meta-badges');
   const successContainer = document.getElementById('commit-success-container');
+  const rawPanel = document.getElementById('raw-file-explorer-panel');
+  const rawSearch = document.getElementById('raw-explorer-search');
   if (successContainer) successContainer.innerHTML = '';
+  if (rawSearch) rawSearch.value = '';
+  window.filterRawExplorerText('');
+  if (rawPanel && currentPreviewRecords.length === 0 && currentRawTextPreview) {
+    rawPanel.classList.remove('hidden');
+  }
 
   const confirmBtn = document.getElementById('confirm-upload-btn');
   if (confirmBtn) {
     confirmBtn.disabled = false;
     confirmBtn.setAttribute('data-upload-id', data.uploadId);
     confirmBtn.className = 'px-6 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-red-900/50 flex items-center gap-2 cursor-pointer';
+    const actionLabel = currentPreviewStatus === 'confirmed'
+      ? 'Save Edited Changes to Database'
+      : 'Confirm &amp; Commit to Database';
     confirmBtn.innerHTML = `
       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
-      <span id="confirm-btn-label">Confirm &amp; Commit to Database</span>
+      <span id="confirm-btn-label">${actionLabel}</span>
     `;
   }
 
   const indDot = document.getElementById('preview-indicator-dot');
-  if (indDot) indDot.className = 'w-3 h-3 rounded-full bg-red-500 animate-pulse';
+  if (indDot) indDot.className = currentPreviewStatus === 'confirmed' ? 'w-3 h-3 rounded-full bg-emerald-400' : 'w-3 h-3 rounded-full bg-red-500 animate-pulse';
   const hText = document.getElementById('preview-heading-text');
-  if (hText) hText.innerText = 'Extracted Data Preview (Review & Click Red Button to Commit to MySQL)';
+  if (hText) {
+    hText.innerText = currentPreviewStatus === 'confirmed'
+      ? `File Explorer: ${currentPreviewFilename} (Review / Edit & Save Changes)`
+      : 'Extracted Data Preview (Review, Edit & Click Confirm to Commit to Database)';
+  }
 
   if (previewArea) {
     previewArea.setAttribute('data-upload-id', data.uploadId);
@@ -1250,17 +1564,52 @@ function renderPreviewTable(data) {
     `;
   }
 
-  summaryText.innerHTML = `
-    <strong>Detected Type:</strong> <span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold">${data.detectedType.toUpperCase()}</span> | 
-    <strong>Records Extracted:</strong> ${data.records.length} | 
-    <span class="text-slate-400">${data.summary || ''}</span>
-    ${warningsHtml}
-  `;
+  if (summaryText) {
+    summaryText.dataset.rawSummary = data.summary || '';
+    summaryText.innerHTML = `
+      <strong>File:</strong> <span class="text-white font-semibold">${escapeHtml(currentPreviewFilename)}</span> |
+      <strong>Detected Type:</strong> <span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold">${escapeHtml(String(currentPreviewType).toUpperCase())}</span> |
+      <strong>Records Extracted:</strong> ${currentPreviewRecords.length} |
+      <span class="text-slate-400">${escapeHtml(data.summary || '')}</span>
+      ${warningsHtml}
+    `;
+  }
+
+  if (metaBadges) {
+    const badges = [];
+    if (data.fileType) badges.push(`Format: ${String(data.fileType).toUpperCase()}`);
+    if (currentFileMeta?.pageCount) badges.push(`Pages: ${currentFileMeta.pageCount}`);
+    if (currentFileMeta?.sheetCount) badges.push(`Sheets: ${currentFileMeta.sheetCount}`);
+    if (currentFileMeta?.extractorUsed && currentFileMeta.extractorUsed !== 'none') badges.push(`Parser: ${currentFileMeta.extractorUsed}`);
+    if (currentRawTextPreview) badges.push(`Extracted Text: ${currentRawTextPreview.length.toLocaleString()} chars`);
+    metaBadges.innerHTML = badges.map(b => `<span class="px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-[11px] text-slate-300 font-mono">${escapeHtml(b)}</span>`).join('');
+  }
+  const metaLabel = document.getElementById('raw-explorer-meta-label');
+  if (metaLabel) {
+    metaLabel.textContent = currentRawTextPreview ? `(${currentRawTextPreview.split(/\r?\n/).length} lines)` : '(Empty)';
+  }
+
+  const tLower = String(currentPreviewType).toLowerCase();
+  const hasExamSlipRows = tLower === 'exam_slips' || tLower === 'exam_hall_slips' || tLower === 'admit_cards' ||
+    (currentPreviewRecords.length > 0 && Array.isArray(currentPreviewRecords[0].schedule));
+  const hasMultiCourseMarks = !hasExamSlipRows && tLower === 'marks' &&
+    currentPreviewRecords.length > 0 && Array.isArray(currentPreviewRecords[0].courses) && currentPreviewRecords[0].courses.length > 0;
 
   let html = '';
 
-  // If detected type is students list
-  if (data.detectedType === 'students' || data.detectedType === 'student_list') {
+  if (currentPreviewRecords.length === 0) {
+    html = `
+      <div class="p-8 text-center text-slate-400 text-xs space-y-2">
+        <p class="text-amber-300 font-semibold">No tabular records were matched in this file.</p>
+        <p>Use <strong class="text-white">View Extracted File Content</strong> above to inspect raw extracted text or click <strong class="text-emerald-300">+ Add Row</strong> to enter rows manually.</p>
+      </div>
+    `;
+    tableContainer.innerHTML = html;
+    previewArea.classList.remove('hidden');
+    return;
+  }
+
+  if (tLower === 'students' || tLower === 'student_list') {
     html = `
       <table class="w-full text-left text-xs text-slate-300">
         <thead class="bg-slate-900 text-slate-400 font-bold border-b border-slate-700">
@@ -1268,20 +1617,21 @@ function renderPreviewTable(data) {
             <th class="py-2 px-3">Reg No</th>
             <th class="py-2 px-3">Student Name</th>
             <th class="py-2 px-3">Father's Name</th>
-            <th class="py-2 px-3">Student Contact / Phone</th>
-            <th class="py-2 px-3">Father's Contact / Phone</th>
+            <th class="py-2 px-3">Student Contact</th>
+            <th class="py-2 px-3">Father's Contact</th>
             <th class="py-2 px-2 text-center">Program</th>
             <th class="py-2 px-3">Validation</th>
+            <th class="py-2 px-3 text-center">Actions</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-700/60">
     `;
 
-    data.records.forEach((r, idx) => {
+    currentPreviewRecords.forEach((r, idx) => {
       html += `
         <tr class="hover:bg-slate-800/40">
           <td class="py-2 px-3">
-            <input type="text" value="${escapeHtml(r.registration_no || '')}" onchange="window.updatePreviewRow(${idx}, 'registration_no', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-sky-300 font-semibold w-32" />
+            <input type="text" value="${escapeHtml(r.registration_no || '')}" onchange="window.updatePreviewRow(${idx}, 'registration_no', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-sky-300 font-semibold w-28" />
           </td>
           <td class="py-2 px-3">
             <input type="text" value="${escapeHtml(r.student_name || r.name || '')}" onchange="window.updatePreviewRow(${idx}, 'student_name', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-white font-medium w-36" />
@@ -1299,22 +1649,26 @@ function renderPreviewTable(data) {
             <input type="text" value="${escapeHtml(r.program_code || 'BSCS')}" onchange="window.updatePreviewRow(${idx}, 'program_code', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1 py-0.5 text-xs text-center w-16" />
           </td>
           <td class="py-2 px-3 text-xs">
-            <span class="preview-validation-badge text-emerald-400 font-semibold">Ready to Save</span>
+            <span class="preview-validation-badge text-emerald-400 font-semibold">Ready</span>
+          </td>
+          <td class="py-2 px-3 text-center whitespace-nowrap space-x-1">
+            <button type="button" onclick="window.editPreviewRecord(${idx})" class="px-2 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold">✏️</button>
+            <button type="button" onclick="window.deletePreviewRecord(${idx})" class="px-2 py-1 rounded bg-red-600/20 hover:bg-red-600 text-red-300 hover:text-white text-[11px] font-bold">🗑️</button>
           </td>
         </tr>
       `;
     });
-  } else if (data.detectedType === 'exam_slips' || (data.records && data.records.length > 0 && Array.isArray(data.records[0].schedule))) {
-    // Exam Hall Slips Table
+  } else if (hasExamSlipRows) {
     html = `
       <table class="w-full text-left text-xs text-slate-300">
         <thead class="bg-slate-900 text-slate-400 font-bold border-b border-slate-700">
           <tr>
-            <th class="py-2.5 px-3">Roll / Reg No</th>
+            <th class="py-2.5 px-3">Reg No</th>
+            <th class="py-2.5 px-3">Roll No</th>
             <th class="py-2.5 px-3">Student Name</th>
             <th class="py-2.5 px-3">Father Name</th>
             <th class="py-2.5 px-2 text-center">Sem</th>
-            <th class="py-2.5 px-3">Examination Venue</th>
+            <th class="py-2.5 px-3">Exam Venue</th>
             <th class="py-2.5 px-3">Scheduled Papers</th>
             <th class="py-2.5 px-3 text-center">Actions</th>
           </tr>
@@ -1322,12 +1676,16 @@ function renderPreviewTable(data) {
         <tbody class="divide-y divide-slate-700/60">
     `;
 
-    data.records.forEach((r, idx) => {
-      const scheduleCount = (r.schedule || []).length;
+    currentPreviewRecords.forEach((r, idx) => {
+      const papers = (Array.isArray(r.schedule) && r.schedule.length) ? r.schedule : (Array.isArray(r.courses) ? r.courses : []);
+      const codesPreview = papers.map(p => `${p.course_code} (${p.date})`).slice(0, 3).join(', ');
       html += `
         <tr class="hover:bg-slate-800/40">
           <td class="py-2.5 px-3 font-semibold text-sky-400 font-mono">
-            <input type="text" value="${escapeHtml(r.roll_number || r.registration_no || '')}" onchange="window.updatePreviewRow(${idx}, 'roll_number', this.value); window.updatePreviewRow(${idx}, 'registration_no', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-sky-300 font-semibold w-28" />
+            <input type="text" value="${escapeHtml(r.registration_no || '')}" onchange="window.updatePreviewRow(${idx}, 'registration_no', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-sky-300 font-semibold w-24" />
+          </td>
+          <td class="py-2.5 px-3 font-mono text-amber-300">
+            <input type="text" value="${escapeHtml(r.roll_number || '')}" onchange="window.updatePreviewRow(${idx}, 'roll_number', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-amber-300 w-24" />
           </td>
           <td class="py-2.5 px-3 font-medium text-white">
             <input type="text" value="${escapeHtml(r.student_name || '')}" onchange="window.updatePreviewRow(${idx}, 'student_name', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-slate-200 w-32" />
@@ -1336,26 +1694,24 @@ function renderPreviewTable(data) {
             <input type="text" value="${escapeHtml(r.father_name || '')}" onchange="window.updatePreviewRow(${idx}, 'father_name', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-slate-200 w-32" />
           </td>
           <td class="py-2.5 px-2 text-center font-bold text-amber-300">
-            ${r.semester_number || 8}
+            <input type="text" value="${escapeHtml(String(r.semester_number || r.semester || 8))}" onchange="window.updatePreviewRow(${idx}, 'semester', this.value); window.updatePreviewRow(${idx}, 'semester_number', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1 py-0.5 text-xs text-center w-12" />
           </td>
           <td class="py-2.5 px-3 text-slate-300">
-            <input type="text" value="${escapeHtml(r.exam_venue || 'Sheikhupura Campus - Examination Hall')}" onchange="window.updatePreviewRow(${idx}, 'exam_venue', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-slate-200 w-52" />
+            <input type="text" value="${escapeHtml(r.exam_venue || 'Sheikhupura Campus - Examination Hall')}" onchange="window.updatePreviewRow(${idx}, 'exam_venue', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-slate-200 w-48" />
           </td>
           <td class="py-2.5 px-3 text-xs">
-            <span class="px-2.5 py-1 rounded bg-teal-950/80 text-teal-300 border border-teal-500/40 font-semibold">
-              📅 ${scheduleCount} Papers Date Sheet
-            </span>
-          </td>
-          <td class="py-2.5 px-3 text-center">
-            <button type="button" onclick="window.editPreviewRecord(${idx})" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold shadow">
-              ✏️ Edit
+            <button type="button" onclick="window.editPreviewRecord(${idx})" title="Click to inspect & edit papers" class="text-left px-2.5 py-1 rounded bg-teal-950/80 hover:bg-teal-900 text-teal-300 border border-teal-500/40 font-semibold transition">
+              📅 ${papers.length} Paper(s) ${codesPreview ? `<span class="text-[10px] text-teal-200/80 block font-mono">${escapeHtml(codesPreview)}${papers.length > 3 ? '…' : ''}</span>` : ''}
             </button>
+          </td>
+          <td class="py-2.5 px-3 text-center whitespace-nowrap space-x-1">
+            <button type="button" onclick="window.editPreviewRecord(${idx})" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold shadow">✏️ Edit</button>
+            <button type="button" onclick="window.deletePreviewRecord(${idx})" class="px-2 py-1 rounded bg-red-600/20 hover:bg-red-600 text-red-300 hover:text-white text-[11px] font-bold">🗑️</button>
           </td>
         </tr>
       `;
     });
-  } else if (data.records && data.records.length > 0 && Array.isArray(data.records[0].courses) && data.records[0].courses.length > 0) {
-    // Multi-Course Semester Results Table
+  } else if (hasMultiCourseMarks) {
     html = `
       <table class="w-full text-left text-xs text-slate-300">
         <thead class="bg-slate-900 text-slate-400 font-bold border-b border-slate-700">
@@ -1373,7 +1729,7 @@ function renderPreviewTable(data) {
         <tbody class="divide-y divide-slate-700/60">
     `;
 
-    data.records.forEach((r, idx) => {
+    currentPreviewRecords.forEach((r, idx) => {
       const coursesBadges = (r.courses || []).map(c => `
         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-950/80 border border-blue-600/40 text-blue-200 text-[11px] font-mono mr-1 mb-1">
           <span class="font-bold text-sky-300">${escapeHtml(c.course_code)}:</span>
@@ -1384,42 +1740,103 @@ function renderPreviewTable(data) {
 
       html += `
         <tr class="hover:bg-slate-800/40">
-          <td class="py-2.5 px-3 font-semibold text-sky-400 font-mono">
-            ${escapeHtml(r.registration_no || '')}
-          </td>
-          <td class="py-2.5 px-3 font-medium text-white">
-            ${escapeHtml(r.student_name || '')}
-          </td>
-          <td class="py-2.5 px-3 text-slate-300">
-            ${escapeHtml(r.father_name || '')}
-          </td>
-          <td class="py-2.5 px-2 text-center font-bold text-amber-300">
-            ${r.semester_number || 1}
-          </td>
-          <td class="py-2.5 px-3">
-            <div class="flex flex-wrap max-w-xl">
-              ${coursesBadges}
-            </div>
-          </td>
-          <td class="py-2.5 px-2 text-center font-bold text-emerald-400 font-mono text-xs">
-            ${r.gpa !== null && r.gpa !== undefined ? Number(r.gpa).toFixed(2) : '-'}
-          </td>
+          <td class="py-2.5 px-3 font-semibold text-sky-400 font-mono">${escapeHtml(r.registration_no || '')}</td>
+          <td class="py-2.5 px-3 font-medium text-white">${escapeHtml(r.student_name || '')}</td>
+          <td class="py-2.5 px-3 text-slate-300">${escapeHtml(r.father_name || '')}</td>
+          <td class="py-2.5 px-2 text-center font-bold text-amber-300">${r.semester_number || 1}</td>
+          <td class="py-2.5 px-3"><div class="flex flex-wrap max-w-xl">${coursesBadges}</div></td>
+          <td class="py-2.5 px-2 text-center font-bold text-emerald-400 font-mono text-xs">${r.gpa !== null && r.gpa !== undefined ? Number(r.gpa).toFixed(2) : '-'}</td>
           <td class="py-2.5 px-3 text-xs">
             <span class="preview-validation-badge px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 inline-flex items-center gap-1 font-semibold">
-              <svg class="w-3 h-3 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
-              <span>${(r.courses || []).length} Subjects Ready</span>
+              <span>${(r.courses || []).length} Subjects</span>
             </span>
           </td>
-          <td class="py-2.5 px-3 text-center">
-            <button type="button" onclick="window.editPreviewRecord(${idx})" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold shadow">
-              ✏️ Edit
-            </button>
+          <td class="py-2.5 px-3 text-center whitespace-nowrap space-x-1">
+            <button type="button" onclick="window.editPreviewRecord(${idx})" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold shadow">✏️ Edit</button>
+            <button type="button" onclick="window.deletePreviewRecord(${idx})" class="px-2 py-1 rounded bg-red-600/20 hover:bg-red-600 text-red-300 hover:text-white text-[11px] font-bold">🗑️</button>
+          </td>
+        </tr>
+      `;
+    });
+  } else if (tLower === 'attendance') {
+    html = `
+      <table class="w-full text-left text-xs text-slate-300">
+        <thead class="bg-slate-900 text-slate-400 font-bold border-b border-slate-700">
+          <tr>
+            <th class="py-2 px-3">Reg No</th>
+            <th class="py-2 px-3">Student Name</th>
+            <th class="py-2 px-3">Course</th>
+            <th class="py-2 px-2 text-center">Held</th>
+            <th class="py-2 px-2 text-center">Present</th>
+            <th class="py-2 px-2 text-center">Att %</th>
+            <th class="py-2 px-3">Validation</th>
+            <th class="py-2 px-3 text-center">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-700/60">
+    `;
+
+    currentPreviewRecords.forEach((r, idx) => {
+      const held = Number(r.attendance_held ?? r.total_classes_held ?? 0);
+      const present = Number(r.attendance_present ?? r.total_classes_attended ?? 0);
+      const pct = held > 0 ? ((present / held) * 100).toFixed(1) : (r.attendance_percentage ?? r.percentage ?? 0);
+      const hasFlags = r.flags && r.flags.length > 0;
+      html += `
+        <tr class="hover:bg-slate-800/40">
+          <td class="py-2 px-3"><input type="text" value="${escapeHtml(r.registration_no || '')}" onchange="window.updatePreviewRow(${idx}, 'registration_no', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-sky-300 w-28" /></td>
+          <td class="py-2 px-3"><input type="text" value="${escapeHtml(r.student_name || '')}" onchange="window.updatePreviewRow(${idx}, 'student_name', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-white w-32" /></td>
+          <td class="py-2 px-3"><input type="text" value="${escapeHtml(r.course_code || data.courseCode || '')}" onchange="window.updatePreviewRow(${idx}, 'course_code', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-amber-300 w-20" /></td>
+          <td class="py-2 px-2 text-center"><input type="number" value="${held}" onchange="window.updatePreviewRow(${idx}, 'attendance_held', Number(this.value))" class="bg-slate-800 border border-slate-700 rounded px-1 py-0.5 text-xs text-center w-16" /></td>
+          <td class="py-2 px-2 text-center"><input type="number" value="${present}" onchange="window.updatePreviewRow(${idx}, 'attendance_present', Number(this.value))" class="bg-slate-800 border border-slate-700 rounded px-1 py-0.5 text-xs text-center w-16" /></td>
+          <td class="py-2 px-2 text-center font-bold ${Number(pct) < 75 ? 'text-red-400' : 'text-emerald-400'}">${pct}%</td>
+          <td class="py-2 px-3 text-xs">${hasFlags ? `<span class="preview-validation-badge text-amber-400">${escapeHtml(r.flags.join('; '))}</span>` : '<span class="preview-validation-badge text-emerald-400">Ready</span>'}</td>
+          <td class="py-2 px-3 text-center whitespace-nowrap space-x-1">
+            <button type="button" onclick="window.editPreviewRecord(${idx})" class="px-2 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold">✏️</button>
+            <button type="button" onclick="window.deletePreviewRecord(${idx})" class="px-2 py-1 rounded bg-red-600/20 hover:bg-red-600 text-red-300 hover:text-white text-[11px] font-bold">🗑️</button>
+          </td>
+        </tr>
+      `;
+    });
+  } else if (tLower === 'timetable' || tLower === 'registered_courses' || tLower === 'courses' || tLower === 'raw_table') {
+    const sample = currentPreviewRecords[0] || {};
+    const skipKeys = new Set(['flags', 'needsReview', 'hasErrors', 'student_id', '_row_index', 'confidence']);
+    const cols = Array.isArray(currentPreviewColumns) && currentPreviewColumns.length
+      ? currentPreviewColumns
+      : Object.keys(sample).filter(k => !skipKeys.has(k)).map(k => ({
+          key: k,
+          label: k.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
+        }));
+
+    html = `
+      <table class="w-full text-left text-xs text-slate-300">
+        <thead class="bg-slate-900 text-slate-400 font-bold border-b border-slate-700">
+          <tr>
+            <th class="py-2 px-2 text-center">#</th>
+            ${cols.map(c => `<th class="py-2 px-3 whitespace-nowrap">${escapeHtml(c.label)}</th>`).join('')}
+            <th class="py-2 px-3 text-center">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-700/60">
+    `;
+
+    currentPreviewRecords.forEach((r, idx) => {
+      html += `
+        <tr class="hover:bg-slate-800/40">
+          <td class="py-2 px-2 text-center text-slate-500 font-mono">${idx + 1}</td>
+          ${cols.map(c => {
+            const v = r[c.key] ?? '';
+            const valStr = typeof v === 'object' ? JSON.stringify(v) : String(v);
+            return `<td class="py-2 px-3"><input type="text" value="${escapeHtml(valStr)}" onchange="window.updatePreviewRow(${idx}, '${escapeHtml(c.key)}', this.value)" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200 min-w-[90px] w-full" /></td>`;
+          }).join('')}
+          <td class="py-2 px-3 text-center whitespace-nowrap space-x-1">
+            <button type="button" onclick="window.editPreviewRecord(${idx})" class="px-2 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold">✏️</button>
+            <button type="button" onclick="window.deletePreviewRecord(${idx})" class="px-2 py-1 rounded bg-red-600/20 hover:bg-red-600 text-red-300 hover:text-white text-[11px] font-bold">🗑️</button>
           </td>
         </tr>
       `;
     });
   } else {
-    // Marks or Attendance Table
+    // Single-Course Marks Table
     html = `
       <table class="w-full text-left text-xs text-slate-300">
         <thead class="bg-slate-900 text-slate-400 font-bold border-b border-slate-700">
@@ -1431,46 +1848,33 @@ function renderPreviewTable(data) {
             <th class="py-2 px-2 text-center">Quiz</th>
             <th class="py-2 px-2 text-center">Mid</th>
             <th class="py-2 px-2 text-center">Final</th>
-            <th class="py-2 px-2 text-center">Total / Att</th>
-            <th class="py-2 px-3">Flags & Validation</th>
+            <th class="py-2 px-2 text-center">Total</th>
+            <th class="py-2 px-3">Validation</th>
+            <th class="py-2 px-3 text-center">Actions</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-700/60">
     `;
 
-    data.records.forEach((r, idx) => {
+    currentPreviewRecords.forEach((r, idx) => {
       const hasFlags = r.flags && r.flags.length > 0;
       const hasImpossible = r.flags && r.flags.some(f => f.includes('Impossible'));
       const rowBg = hasImpossible ? 'bg-red-950/30' : (hasFlags ? 'bg-amber-950/20' : 'hover:bg-slate-800/40');
 
       html += `
         <tr class="${rowBg}">
-          <td class="py-2 px-3">
-            <input type="text" value="${escapeHtml(r.registration_no || '')}" onchange="window.updatePreviewRow(${idx}, 'registration_no', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-sky-300 font-semibold w-32" />
-          </td>
-          <td class="py-2 px-3">
-            <input type="text" value="${escapeHtml(r.student_name || '')}" onchange="window.updatePreviewRow(${idx}, 'student_name', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-slate-200 w-28" />
-          </td>
-          <td class="py-2 px-3">
-            <input type="text" value="${escapeHtml(r.father_name || '')}" onchange="window.updatePreviewRow(${idx}, 'father_name', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-slate-200 w-28" />
-          </td>
-          <td class="py-2 px-2 text-center">
-            <input type="number" step="0.5" value="${r.assignment_marks || 0}" onchange="window.updatePreviewRow(${idx}, 'assignment_marks', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1 py-0.5 text-xs text-center w-14" />
-          </td>
-          <td class="py-2 px-2 text-center">
-            <input type="number" step="0.5" value="${r.quiz_marks || 0}" onchange="window.updatePreviewRow(${idx}, 'quiz_marks', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1 py-0.5 text-xs text-center w-14" />
-          </td>
-          <td class="py-2 px-2 text-center">
-            <input type="number" step="0.5" value="${r.mid_marks || 0}" onchange="window.updatePreviewRow(${idx}, 'mid_marks', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1 py-0.5 text-xs text-center w-14" />
-          </td>
-          <td class="py-2 px-2 text-center">
-            <input type="number" step="0.5" value="${r.final_marks || 0}" onchange="window.updatePreviewRow(${idx}, 'final_marks', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1 py-0.5 text-xs text-center w-14" />
-          </td>
-          <td class="py-2 px-2 text-center">
-            <input type="number" step="0.5" value="${r.total_obtained || (r.attendance_present ? r.attendance_present : 0)}" onchange="window.updatePreviewRow(${idx}, 'total_obtained', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1 py-0.5 text-xs text-center font-bold text-white w-16" />
-          </td>
-          <td class="py-2 px-3 text-xs">
-            ${hasFlags ? `<span class="preview-validation-badge ${hasImpossible ? 'text-red-400' : 'text-amber-400'} font-semibold">${r.flags.map(escapeHtml).join('; ')}</span>` : '<span class="preview-validation-badge text-emerald-400 font-semibold">Verified</span>'}
+          <td class="py-2 px-3"><input type="text" value="${escapeHtml(r.registration_no || '')}" onchange="window.updatePreviewRow(${idx}, 'registration_no', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-sky-300 font-semibold w-28" /></td>
+          <td class="py-2 px-3"><input type="text" value="${escapeHtml(r.student_name || '')}" onchange="window.updatePreviewRow(${idx}, 'student_name', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-slate-200 w-28" /></td>
+          <td class="py-2 px-3"><input type="text" value="${escapeHtml(r.father_name || '')}" onchange="window.updatePreviewRow(${idx}, 'father_name', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-slate-200 w-28" /></td>
+          <td class="py-2 px-2 text-center"><input type="number" step="0.5" value="${r.assignment_marks || 0}" onchange="window.updatePreviewRow(${idx}, 'assignment_marks', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1 py-0.5 text-xs text-center w-14" /></td>
+          <td class="py-2 px-2 text-center"><input type="number" step="0.5" value="${r.quiz_marks || 0}" onchange="window.updatePreviewRow(${idx}, 'quiz_marks', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1 py-0.5 text-xs text-center w-14" /></td>
+          <td class="py-2 px-2 text-center"><input type="number" step="0.5" value="${r.mid_marks || 0}" onchange="window.updatePreviewRow(${idx}, 'mid_marks', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1 py-0.5 text-xs text-center w-14" /></td>
+          <td class="py-2 px-2 text-center"><input type="number" step="0.5" value="${r.final_marks || 0}" onchange="window.updatePreviewRow(${idx}, 'final_marks', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1 py-0.5 text-xs text-center w-14" /></td>
+          <td class="py-2 px-2 text-center"><input type="number" step="0.5" value="${r.total_obtained || 0}" onchange="window.updatePreviewRow(${idx}, 'total_obtained', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1 py-0.5 text-xs text-center font-bold text-white w-16" /></td>
+          <td class="py-2 px-3 text-xs">${hasFlags ? `<span class="preview-validation-badge ${hasImpossible ? 'text-red-400' : 'text-amber-400'} font-semibold">${r.flags.map(escapeHtml).join('; ')}</span>` : '<span class="preview-validation-badge text-emerald-400 font-semibold">Verified</span>'}</td>
+          <td class="py-2 px-3 text-center whitespace-nowrap space-x-1">
+            <button type="button" onclick="window.editPreviewRecord(${idx})" class="px-2 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold">✏️</button>
+            <button type="button" onclick="window.deletePreviewRecord(${idx})" class="px-2 py-1 rounded bg-red-600/20 hover:bg-red-600 text-red-300 hover:text-white text-[11px] font-bold">🗑️</button>
           </td>
         </tr>
       `;

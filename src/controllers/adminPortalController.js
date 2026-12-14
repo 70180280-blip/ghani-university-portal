@@ -154,6 +154,9 @@ async function uploadFile(req, res) {
     // 3. AI extraction & normalization (prioritizes high-precision smart spreadsheet parsing)
     const aiExtracted = await aiService.parseAdminUpload(parsedFile, instruction, students, courses);
 
+    const detectedUploadType = String(aiExtracted.detected_type || 'marks').toLowerCase().trim();
+    const needsStudentIdentity = ['students', 'student_list', 'marks', 'attendance', 'exam_slips', 'exam_hall_slips', 'admit_cards'].includes(detectedUploadType);
+
     // 4. Validate records, detect impossible values, and flag anomalies
     const validatedRecords = (aiExtracted.records || []).map(r => {
       const flags = [...(r.flags || [])];
@@ -172,41 +175,53 @@ async function uploadFile(req, res) {
         flags.push(`Impossible value: Present classes (${r.attendance_present}) exceed total held (${r.attendance_held})`);
       }
 
-      // Student identity rule: Registration Number is the ONLY unique identifier
-      const normReg = normalizeRegNo(r.registration_no);
+      let finalRegNo = normalizeRegNo(r.registration_no);
+      let rollNumber = r.roll_number ? String(r.roll_number).trim() : '';
       let matchedStudent = null;
 
-      if (normReg) {
-        // Strict match by registration number - NEVER merge by name when reg numbers differ
-        matchedStudent = students.find(s => normalizeRegNo(s.registration_no) === normReg);
-        if (!matchedStudent) {
-          flags.push('Unmatched Student: Registration number not found in database. Student will be created upon confirmation.');
+      if (needsStudentIdentity) {
+        if (finalRegNo) {
+          matchedStudent = students.find(s => normalizeRegNo(s.registration_no) === finalRegNo) || null;
         }
-      } else {
-        // Row has NO registration number: match by name + father name ONLY when exactly one match
-        const normSName = normalizeName(r.student_name || r.name);
-        const normFName = normalizeName(r.father_name);
 
-        const nameMatches = students.filter(s =>
-          normalizeName(s.name) === normSName && normalizeName(s.father_name) === normFName
-        );
+        // If registration_no was missing or was actually a class Roll Number (e.g. Exam Hall Slips), resolve via unique Name + Father Name
+        if (!matchedStudent) {
+          const normSName = normalizeName(r.student_name || r.name);
+          const normFName = normalizeName(r.father_name);
+          const nameMatches = students.filter(s =>
+            normalizeName(s.name) === normSName &&
+            (!normFName || normalizeName(s.father_name) === normFName)
+          );
 
-        if (nameMatches.length === 1) {
-          matchedStudent = nameMatches[0];
-          r.registration_no = matchedStudent.registration_no;
-        } else if (nameMatches.length === 0) {
-          needsReview = true;
-          flags.push('Needs Review: No registration number provided and no matching student found.');
-        } else {
-          needsReview = true;
-          flags.push(`Needs Review: Ambiguous student - ${nameMatches.length} students share the name "${r.student_name || r.name}" and father name "${r.father_name}". Please choose or enter registration number.`);
+          if (nameMatches.length === 1 && (!finalRegNo || detectedUploadType === 'exam_slips' || detectedUploadType === 'exam_hall_slips' || detectedUploadType === 'admit_cards')) {
+            matchedStudent = nameMatches[0];
+            if (finalRegNo && finalRegNo !== normalizeRegNo(matchedStudent.registration_no) && !rollNumber) {
+              rollNumber = finalRegNo;
+            }
+            finalRegNo = normalizeRegNo(matchedStudent.registration_no);
+          } else if (!finalRegNo) {
+            if (nameMatches.length === 0) {
+              needsReview = true;
+              flags.push('Needs Review: No registration number provided and no matching student found.');
+            } else {
+              needsReview = true;
+              flags.push(`Needs Review: Ambiguous student - ${nameMatches.length} students share the name "${r.student_name || r.name}" and father name "${r.father_name}". Please choose or enter registration number.`);
+            }
+          } else if (!matchedStudent) {
+            if (detectedUploadType === 'exam_slips' || detectedUploadType === 'exam_hall_slips' || detectedUploadType === 'admit_cards') {
+              flags.push('Notice: Registration number not matched in active registry (will link by name/reg no).');
+            } else {
+              flags.push('Unmatched Student: Registration number not found in database. Student will be created upon confirmation.');
+            }
+          }
         }
       }
 
       return {
         ...r,
-        registration_no: normReg || r.registration_no || '',
-        student_id: matchedStudent ? matchedStudent.id : null,
+        ...(finalRegNo ? { registration_no: finalRegNo } : {}),
+        ...(rollNumber ? { roll_number: rollNumber } : {}),
+        student_id: matchedStudent ? matchedStudent.id : (r.student_id || null),
         flags,
         needsReview,
         hasErrors: flags.some(f => f.includes('Impossible'))
@@ -242,6 +257,9 @@ async function uploadFile(req, res) {
     }
 
     const blobUrl = await archiveUploadToBlob(filePath, req.file.filename, mimeType);
+    const rawTextPreview = aiExtracted.rawTextPreview || parsedFile.rawTextPreview || (parsedFile.text ? parsedFile.text.slice(0, 50000) : '');
+    const fileMeta = aiExtracted.fileMeta || parsedFile.fileMeta || null;
+    const columns = aiExtracted.columns || parsedFile.structuredData?.columns || null;
 
     // 5. Store upload record in DB with status 'preview'
     const [insRes] = await db.query(`
@@ -254,7 +272,7 @@ async function uploadFile(req, res) {
       instruction || '',
       aiExtracted.detected_type || 'marks',
       validatedRecords.length,
-      JSON.stringify({ ...aiExtracted, blobUrl, records: validatedRecords, warnings: previewWarnings }),
+      JSON.stringify({ ...aiExtracted, blobUrl, rawTextPreview, fileMeta, columns, records: validatedRecords, warnings: previewWarnings }),
       adminUser
     ]);
 
@@ -271,6 +289,9 @@ async function uploadFile(req, res) {
       detectedType: aiExtracted.detected_type || 'marks',
       summary: aiExtracted.summary,
       courseCode: aiExtracted.course_code,
+      columns,
+      rawTextPreview,
+      fileMeta,
       warnings: previewWarnings,
       records: validatedRecords
     });
@@ -305,10 +326,65 @@ async function confirmUpload(req, res) {
     let savedCount = 0;
     const recordsList = Array.isArray(records) ? records : (records && Array.isArray(records.records) ? records.records : []);
 
-    // Pre-ensure all referenced programs exist before any student INSERT/UPDATE
+    const mapProgramCode = (raw) => {
+      const s = String(raw || '').trim().toUpperCase();
+      if (!s || s === 'BS COMPUTER SCIENCE' || s === 'CS') return 'BSCS';
+      if (s === 'BS SOFTWARE ENGINEERING' || s === 'SE') return 'BSSE';
+      if (s === 'BS ARTIFICIAL INTELLIGENCE' || s === 'AI') return 'BSAI';
+      if (s === 'BS INFORMATION TECHNOLOGY' || s === 'IT') return 'BSIT';
+      if (s === 'BS DATA SCIENCE' || s === 'DS') return 'BSDS';
+      return s.replace(/[^A-Z0-9]/g, '').slice(0, 16) || 'BSCS';
+    };
+
+    // Handle generic raw_table exploration & edited archive saves directly
+    if (type === 'raw_table') {
+      savedCount = recordsList.length;
+      const updatedExtracted = JSON.stringify({
+        ...parsedExtracted,
+        detected_type: type,
+        records: recordsList
+      });
+      await db.query('UPDATE uploads SET status = ?, record_count = ?, extracted_json = ? WHERE id = ?', ['confirmed', savedCount, updatedExtracted, uploadId]);
+      await logAdminAction(adminUser, 'CONFIRM_UPLOAD', 'uploads', uploadId, `Saved ${savedCount} edited table rows for upload #${uploadId}`, req.ip);
+      return res.json({
+        success: true,
+        savedCount,
+        message: `Successfully saved and archived ${savedCount} structured table rows.`
+      });
+    }
+
+    // Handle registered_courses / curriculum imports directly into courses catalog
+    if (type === 'registered_courses' || type === 'courses') {
+      const courseVals = recordsList
+        .filter(r => r.course_code)
+        .map(r => [
+          String(r.course_code).trim().slice(0, 16),
+          cleanText(r.course_name || r.course_title || r.title || r.course_code).slice(0, 128),
+          Number(r.credit_hours) || 3,
+          3,
+          String(r.course_code).trim().toUpperCase().endsWith('L') ? 1 : 0,
+          cleanText(r.department || 'Computer Science').slice(0, 64)
+        ]);
+      for (let i = 0; i < courseVals.length; i += 100) {
+        const chunk = courseVals.slice(i, i + 100);
+        const ph = chunk.map(() => '(?, ?, ?, ?, ?, ?)').join(', ');
+        await db.query(`
+          INSERT INTO courses (code, title, credit_hours, lecture_hours, lab_hours, department)
+          VALUES ${ph}
+          ON DUPLICATE KEY UPDATE title = VALUES(title), credit_hours = VALUES(credit_hours)
+        `, chunk.flat());
+        savedCount += chunk.length;
+      }
+      const updatedExtracted = JSON.stringify({ ...parsedExtracted, detected_type: type, records: recordsList });
+      await db.query('UPDATE uploads SET status = ?, record_count = ?, extracted_json = ? WHERE id = ?', ['confirmed', savedCount, updatedExtracted, uploadId]);
+      await logAdminAction(adminUser, 'CONFIRM_UPLOAD', 'uploads', uploadId, `Confirmed ${savedCount} courses for upload #${uploadId}`, req.ip);
+      return res.json({ success: true, savedCount, message: `Successfully saved ${savedCount} course(s) in catalog.` });
+    }
+
+    // Pre-ensure all referenced programs exist before any student/timetable INSERT/UPDATE
     const progCodes = new Set(['BSCS']);
     for (const r of recordsList) {
-      const pCode = String(r.program_code || 'BSCS').trim().toUpperCase().slice(0, 16);
+      const pCode = mapProgramCode(r.program_code || r.program);
       if (pCode) progCodes.add(pCode);
     }
     for (const pCode of progCodes) {
@@ -419,12 +495,12 @@ async function confirmUpload(req, res) {
           }
         }
 
-        if (type !== 'exam_slips' && type !== 'exam_hall_slips' && type !== 'admit_cards') {
+        if (type !== 'exam_slips' && type !== 'exam_hall_slips' && type !== 'admit_cards' && type !== 'timetable') {
           let regNo = normalizeRegNo(r.registration_no);
           if (!r.student_id && regNo && !studentByReg.has(regNo)) {
             const sName = cleanText(r.student_name || r.name) || 'New Student';
             const fName = cleanText(r.father_name) || 'Guardian';
-            const prog = String(r.program_code || 'BSCS').trim().toUpperCase().slice(0, 16) || 'BSCS';
+            const prog = mapProgramCode(r.program_code || r.program);
             const batch = String(r.batch || 'Fall 2024').trim().slice(0, 16) || 'Fall 2024';
             const phone = String(r.phone || '').trim().slice(0, 32);
             const fatherPhone = String(r.father_phone || '').trim().slice(0, 32);
@@ -474,13 +550,18 @@ async function confirmUpload(req, res) {
 
       for (const r of recordsList) {
         let studentId = r.student_id;
-        const regNo = normalizeRegNo(r.registration_no || r.roll_number);
+        let regNo = normalizeRegNo(r.registration_no || r.roll_number);
         if (!studentId) {
           if (regNo && studentByReg.has(regNo)) {
             studentId = studentByReg.get(regNo).id;
           } else {
             const matches = studentsByNames.get(`${normalizeName(r.student_name || r.name)}:::${normalizeName(r.father_name)}`) || [];
-            if (matches.length === 1) studentId = matches[0].id;
+            if (matches.length === 1) {
+              studentId = matches[0].id;
+              if (!regNo || type === 'exam_slips' || type === 'exam_hall_slips' || type === 'admit_cards') {
+                regNo = normalizeRegNo(matches[0].registration_no);
+              }
+            }
           }
         }
 
@@ -489,13 +570,42 @@ async function confirmUpload(req, res) {
         if (type === 'exam_slips' || type === 'exam_hall_slips' || type === 'admit_cards') {
           const sName = cleanText(r.student_name);
           const fName = cleanText(r.father_name);
+          if (!studentId && sName) {
+            const byName = studentsByNames.get(`${normalizeName(sName)}:::${normalizeName(fName)}`) || [];
+            if (byName.length === 1) {
+              studentId = byName[0].id;
+              if (!regNo) regNo = normalizeRegNo(byName[0].registration_no);
+            }
+          }
           const rollNo = String(r.roll_number || r.registration_no || '').trim();
-          const prog = String(r.program_code || 'BSCS').trim().toUpperCase().slice(0, 16);
-          const sem = Number(r.semester_number) || semNum || 8;
+          const prog = mapProgramCode(r.program_code || r.program);
+          const sem = parseInt(r.semester_number || r.semester, 10) || semNum || 8;
           const venue = String(r.exam_venue || 'Sheikhupura Campus - Examination Hall').trim();
-          const scheduleStr = JSON.stringify(r.schedule || []);
+          const scheduleArr = (Array.isArray(r.schedule) && r.schedule.length) ? r.schedule : (Array.isArray(r.courses) ? r.courses : []);
+          const scheduleStr = JSON.stringify(scheduleArr);
           slipsBulk.push([uploadId, studentId || null, regNo || rollNo, sName, fName, rollNo, prog, sem, venue, scheduleStr]);
           savedCount++;
+        } else if (type === 'timetable') {
+          const pCode = mapProgramCode(r.program_code || r.program);
+          const sem = parseInt(r.semester_number || r.semester, 10) || semNum || 1;
+          const day = cleanText(r.day || r.day_of_week || 'Monday').slice(0, 16);
+          const rawTime = String(r.time_slot || r.time || '09:00:00').trim();
+          const timeMatch = rawTime.match(/([0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?)/g) || [];
+          const startTime = (timeMatch[0] && timeMatch[0].length === 5 ? `${timeMatch[0]}:00` : (timeMatch[0] || '09:00:00'));
+          const endTime = (timeMatch[1] && timeMatch[1].length === 5 ? `${timeMatch[1]}:00` : (timeMatch[1] || '10:30:00'));
+          const tCode = (r.course_code || defaultCourse).trim().slice(0, 16);
+          const tTitle = cleanText(r.course_name || r.course_title || tCode).slice(0, 128);
+          const tTeacher = cleanText(r.instructor || r.teacher_name || 'Faculty').slice(0, 128);
+          const tRoom = cleanText(r.room || r.venue || 'Room 101').slice(0, 32);
+          try {
+            await db.query(`
+              INSERT INTO timetable (program_code, semester_number, section, day_of_week, start_time, end_time, course_code, course_title, teacher_name, room)
+              VALUES (?, ?, 'A', ?, ?, ?, ?, ?, ?, ?)
+            `, [pCode, sem, day, startTime, endTime, tCode, tTitle, tTeacher, tRoom]);
+            savedCount++;
+          } catch (ttErr) {
+            console.warn('[Admin Portal] Timetable row skipped:', ttErr.message);
+          }
         } else if (type === 'attendance') {
           if (!studentId) continue;
           const held = Number(r.attendance_held) || 28;
@@ -614,8 +724,15 @@ async function confirmUpload(req, res) {
       }
     }
 
-    // Update upload status to 'confirmed'
-    await db.query('UPDATE uploads SET status = ?, record_count = ? WHERE id = ?', ['confirmed', savedCount, uploadId]);
+    // Update upload status to 'confirmed' and persist edited records snapshot
+    const updatedExtractedJson = JSON.stringify({
+      ...parsedExtracted,
+      detected_type: type,
+      course_code: course,
+      semester_number: semNum,
+      records: recordsList
+    });
+    await db.query('UPDATE uploads SET status = ?, record_count = ?, extracted_json = ? WHERE id = ?', ['confirmed', savedCount, updatedExtractedJson, uploadId]);
 
     await logAdminAction(adminUser, 'CONFIRM_UPLOAD', 'uploads', uploadId, `Confirmed upload #${uploadId}: ${savedCount} records committed to database`, req.ip);
 
@@ -687,7 +804,7 @@ async function deleteUpload(req, res) {
     // 7. PERMANENTLY remove the upload record from uploads table
     await db.query('DELETE FROM uploads WHERE id = ?', [id]);
 
-    await logAdminAction(adminUser, 'DELETE_UPLOAD', 'uploads', id, `Permanently purged upload #${id} and all related records from MySQL`, req.ip);
+    await logAdminAction(adminUser, 'DELETE_UPLOAD', 'uploads', id, `Permanently purged upload #${id} and all related records from database`, req.ip);
 
     return res.json({ success: true, message: `Upload #${id} and all its data have been permanently removed from database.` });
   } catch (err) {
@@ -706,6 +823,54 @@ async function getUploadHistory(req, res) {
   } catch (err) {
     console.error('[Admin Portal] Error fetching upload history:', err);
     return res.status(500).json({ success: false, error: 'Failed to load upload history.' });
+  }
+}
+
+/**
+ * 5b. Get Full Upload Details (For Open / Explore & Editing Any Uploaded File)
+ */
+async function getUploadDetails(req, res) {
+  try {
+    const uploadId = parseInt(req.params.id, 10);
+    if (!uploadId) {
+      return res.status(400).json({ success: false, error: 'Invalid upload ID.' });
+    }
+    const [rows] = await db.query('SELECT * FROM uploads WHERE id = ?', [uploadId]);
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Upload record not found.' });
+    }
+
+    const row = rows[0];
+    let parsed = {};
+    try {
+      parsed = row.extracted_json ? JSON.parse(row.extracted_json) : {};
+    } catch (e) {}
+
+    const records = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.records) ? parsed.records : []);
+    return res.json({
+      success: true,
+      upload: {
+        id: row.id,
+        filename: row.original_filename,
+        fileType: row.file_type,
+        instruction: row.instruction || '',
+        detectedType: row.detected_type || parsed.detected_type || 'marks',
+        status: row.status,
+        recordCount: row.record_count,
+        createdAt: row.created_at,
+        summary: parsed.summary || `Loaded ${records.length} record(s) from ${row.original_filename}.`,
+        courseCode: parsed.course_code || null,
+        columns: parsed.columns || null,
+        warnings: parsed.warnings || [],
+        blobUrl: parsed.blobUrl || null,
+        rawTextPreview: parsed.rawTextPreview || '',
+        fileMeta: parsed.fileMeta || null,
+        records
+      }
+    });
+  } catch (err) {
+    console.error('[Admin Portal] Error fetching upload details:', err);
+    return res.status(500).json({ success: false, error: 'Failed to load upload details.' });
   }
 }
 
@@ -1445,6 +1610,7 @@ module.exports = {
   confirmUpload,
   deleteUpload,
   getUploadHistory,
+  getUploadDetails,
   getAllStudents,
   getAllCourses,
   deleteCourse,

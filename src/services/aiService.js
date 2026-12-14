@@ -628,10 +628,21 @@ Absences Still Allowed Before Dropping Under 75%: ${absencesAllowed}
 // ============================================================================
 
 async function parseAdminUpload(fileInput, instruction, existingStudents = [], courses = []) {
-  // 1. If high-fidelity structured spreadsheet data is available, use it directly!
-  if (typeof fileInput === 'object' && fileInput.structuredData && Array.isArray(fileInput.structuredData.records) && fileInput.structuredData.records.length > 0) {
-    console.log(`[AI Service] Using direct smart spreadsheet ingestion: ${fileInput.structuredData.detected_type} (${fileInput.structuredData.records.length} records)`);
-    return fileInput.structuredData;
+  const rawTextPreview = typeof fileInput === 'object'
+    ? (fileInput.rawTextPreview || (fileInput.text ? fileInput.text.slice(0, 50000) : ''))
+    : (typeof fileInput === 'string' ? fileInput.slice(0, 50000) : '');
+  const fileMeta = (typeof fileInput === 'object' && fileInput.fileMeta) ? fileInput.fileMeta : null;
+
+  // 1. If high-fidelity typed structured data is available, return it with raw explorer metadata
+  if (typeof fileInput === 'object' && fileInput.structuredData &&
+      fileInput.structuredData.detected_type !== 'raw_table' &&
+      Array.isArray(fileInput.structuredData.records) && fileInput.structuredData.records.length > 0) {
+    console.log(`[AI Service] Using direct smart parser: ${fileInput.structuredData.detected_type} (${fileInput.structuredData.records.length} records)`);
+    return {
+      ...fileInput.structuredData,
+      rawTextPreview,
+      fileMeta
+    };
   }
 
   const studentListBrief = existingStudents.map(s => `${s.registration_no} | ${s.name} | ${s.father_name}`).join('\n');
@@ -657,8 +668,10 @@ DATA TYPES TO DETECT:
 - "students": student admission list / registry (Student Name, Father Name, Student Contact / Phone Number, Father Contact / Father Phone Number, Registration / Roll Number, Program, Batch)
 - "marks": semester/course marks award list (assignments, quizzes, midterm, final, total)
 - "attendance": attendance records (dates, status, classes held, attended)
+- "exam_slips": examination hall slips / admit cards (Student Name, Father Name, Registration No, Roll Number, Exam Venue, Courses schedule)
 - "timetable": lecture timetable (day, time, room, course, teacher)
-- "registered_courses": student course registration lists
+- "registered_courses": student course registration / curriculum lists
+- "raw_table": any other generic student/university table or structured document (include "columns": [{"key":"col_1","label":"Header"}] and "records": [...])
 
 MAPPING RULES:
 1. Registration Number is the ONLY UNIQUE PRIMARY IDENTIFIER of each student. ALWAYS extract registration_no as its own separate field. NEVER merge, deduplicate, or combine rows by student name or father name. Multiple students may legitimately share the exact same student name and father name while having DIFFERENT registration numbers (for example, multiple students named "Bilal Ahmad" s/o "Rashid Ahmad" with GTIU-2023-CS-105, 110, 115, etc.). Every single row in the file with a distinct registration number MUST be returned as its own distinct record.
@@ -730,21 +743,40 @@ ${textToExtract.substring(0, 16000)}
     const rawResponse = await callGemini(contentsPayload, systemInstruction, 30000);
     const cleaned = rawResponse.replace(/```json/gi, '').replace(/```/gi, '').trim();
     const parsed = JSON.parse(cleaned);
-    return parsed;
+    if (parsed && Array.isArray(parsed.records) && parsed.records.length > 0) {
+      return { ...parsed, rawTextPreview, fileMeta };
+    }
+    throw new Error('Gemini returned empty records array');
   } catch (err) {
-    console.warn('[AI Service] Gemini upload parser fallback to heuristic extractor:', err.message);
-    return heuristicDataExtractor(textToExtract, instruction, existingStudents, courses);
+    console.warn('[AI Service] Gemini upload parser fallback to heuristic/universal extractor:', err.message);
+    const heuristic = heuristicDataExtractor(textToExtract, instruction, existingStudents, courses);
+    if (heuristic && Array.isArray(heuristic.records) && heuristic.records.length > 0) {
+      return { ...heuristic, rawTextPreview, fileMeta };
+    }
+    if (typeof fileInput === 'object' && fileInput.structuredData && Array.isArray(fileInput.structuredData.records) && fileInput.structuredData.records.length > 0) {
+      return { ...fileInput.structuredData, rawTextPreview, fileMeta };
+    }
+    return { ...heuristic, rawTextPreview, fileMeta };
   }
 }
 
 /**
  * Robust Heuristic Data Extractor (Fallback when Gemini is unavailable)
  */
-function heuristicDataExtractor(text, instruction, existingStudents, courses) {
+function heuristicDataExtractor(text, instruction, existingStudents = [], courses = []) {
+  const { parseExamHallSlipsUniversal, detectStructuredFromText } = require('./universalExplorerService');
   const lines = (text || '').split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
   const records = [];
   const lowerInst = (instruction || '').toLowerCase();
   const lowerText = (text || '').toLowerCase();
+
+  // 0. Exam Hall Slips / Admit Cards priority check
+  if (/exam\s*hall\s*slip|hall\s*slip|admit\s*card|roll\s*number\s*slip|examination\s*schedule/i.test(`${text}\n${instruction}`)) {
+    const slipRes = parseExamHallSlipsUniversal(text, instruction);
+    if (slipRes && Array.isArray(slipRes.records) && slipRes.records.length > 0) {
+      return slipRes;
+    }
+  }
 
   let detectedType = 'marks';
   if (lowerText.includes('result') || lowerText.includes('marks award') || lowerText.includes(' grade') || lowerText.includes('gpa') || lowerInst.includes('result') || lowerInst.includes('marks')) {
@@ -1001,6 +1033,14 @@ function heuristicDataExtractor(text, instruction, existingStudents, courses) {
           flags: total > 100 ? ['Total marks cannot exceed 100'] : []
         });
       }
+    }
+  }
+
+  // 3. Universal Table / Timetable / Registered Courses / Raw Explorer Fallback
+  if (records.length === 0 && (text || '').trim().length > 0) {
+    const universal = detectStructuredFromText(text, '', instruction);
+    if (universal && Array.isArray(universal.records) && universal.records.length > 0) {
+      return universal;
     }
   }
 

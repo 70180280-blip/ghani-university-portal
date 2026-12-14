@@ -42,7 +42,7 @@
     })();
   </script>
   <script src="/js/orbital-type.js?v=20261208_logo" defer></script>
-  <script src="/js/admin.js?v=20261208_logo" defer></script>
+  <script src="/js/admin.js?v=20261214_explorer" defer></script>
 </head>
 <body class="flex flex-col min-h-screen">
 
@@ -297,11 +297,40 @@
               <span id="preview-heading-text">Extracted Data Preview (Review &amp; Click Confirm Button to Commit to Database)</span>
             </h3>
             <p id="preview-summary-text" class="text-xs text-slate-400 mt-1"></p>
+            <div id="preview-meta-badges" class="flex flex-wrap items-center gap-2 mt-2"></div>
           </div>
-          <button id="confirm-upload-btn" onclick="window.confirmPreviewData()" class="px-6 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-red-900/50 flex items-center gap-2 cursor-pointer">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
-            <span id="confirm-btn-label">Confirm &amp; Commit to Database</span>
-          </button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="toggle-raw-explorer-btn" onclick="window.toggleRawExplorer()" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-sky-300 border border-[#C89028]/40 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
+              <span>📄 View Extracted File Content</span>
+            </button>
+            <button type="button" id="add-preview-row-btn" onclick="window.openPreviewRecordEditor(-1)" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/40 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
+              <span>+ Add Row</span>
+            </button>
+            <button id="confirm-upload-btn" onclick="window.confirmPreviewData()" class="px-6 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-red-900/50 flex items-center gap-2 cursor-pointer">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+              <span id="confirm-btn-label">Confirm &amp; Commit to Database</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- COLLAPSIBLE RAW FILE CONTENT EXPLORER -->
+        <div id="raw-file-explorer-panel" class="hidden rounded-xl bg-slate-950/90 border border-slate-700 p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+            <div>
+              <h4 class="text-xs font-bold text-[#E8C068] flex items-center gap-2">
+                <span>📂 Original Extracted File Content Explorer</span>
+                <span id="raw-explorer-meta-label" class="text-[11px] font-normal text-slate-400"></span>
+              </h4>
+            </div>
+            <div class="flex items-center gap-2">
+              <input type="text" id="raw-explorer-search" oninput="window.filterRawExplorerText(this.value)" placeholder="Filter / search inside extracted file text..."
+                     class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-slate-500 w-56 focus:outline-none focus:border-[#C89028]" />
+              <button type="button" onclick="window.toggleRawExplorer(false)" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-[11px] font-semibold">
+                Close
+              </button>
+            </div>
+          </div>
+          <pre id="raw-explorer-content" class="max-h-80 overflow-y-auto overflow-x-auto text-[11px] leading-relaxed font-mono text-slate-200 bg-slate-900/80 border border-slate-800 rounded-lg p-3 whitespace-pre-wrap"></pre>
         </div>
 
         <div id="preview-table-container" class="overflow-x-auto rounded-xl border border-slate-800"></div>
@@ -640,6 +669,32 @@
           </button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- UNIVERSAL PREVIEW RECORD EDITOR & FILE CONTENT MODAL                  -->
+  <!-- ===================================================================== -->
+  <div id="preview-edit-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-slate-900 border border-[#C89028]/40 rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-slate-800">
+        <div>
+          <h3 id="preview-edit-modal-title" class="text-base font-bold text-white">Edit Extracted Record</h3>
+          <p id="preview-edit-modal-subtitle" class="text-xs text-sky-400 font-mono mt-0.5"></p>
+        </div>
+        <button type="button" onclick="window.closePreviewEditModal()" class="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="preview-edit-modal-body" class="p-6 overflow-y-auto space-y-4"></div>
+      <div class="flex items-center justify-end gap-2 px-6 py-4 border-t border-slate-800 bg-slate-950/60">
+        <button type="button" onclick="window.closePreviewEditModal()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold transition">
+          Cancel
+        </button>
+        <button type="button" onclick="window.savePreviewRecordModal()" class="px-5 py-2 bg-[#0B4A78] hover:bg-[#003050] text-white border border-[#C89028]/50 rounded-xl text-xs font-bold transition shadow-lg">
+          Save Changes in Preview
+        </button>
+      </div>
     </div>
   </div>
 
