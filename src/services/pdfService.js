@@ -50,7 +50,7 @@ function generateInterimTranscriptPDF(student, semestersWithCourses = [], overal
     }
 
     if (!hasLogoImage) {
-      doc.rect(42, 48, 45, 45).fill('#123D32');
+      doc.rect(42, 48, 45, 45).fill('#003050');
       doc.fillColor('#FFFFFF').fontSize(14).font('Helvetica-Bold').text('GU', 45, 62, { width: 39, align: 'center' });
     }
 
@@ -58,7 +58,7 @@ function generateInterimTranscriptPDF(student, semestersWithCourses = [], overal
     doc.fillColor(universityConfig.colors.navy).fontSize(16).font('Helvetica-Bold')
       .text(universityConfig.name.toUpperCase(), 95, 48);
 
-    doc.fillColor(universityConfig.colors.skyBlue).fontSize(9).font('Helvetica-Bold')
+    doc.fillColor('#B88010').fontSize(9).font('Helvetica-Bold')
       .text('OFFICE OF THE CONTROLLER OF EXAMINATIONS', 95, 66);
 
     doc.fillColor(universityConfig.colors.charcoal).fontSize(8).font('Helvetica')
@@ -69,34 +69,34 @@ function generateInterimTranscriptPDF(student, semestersWithCourses = [], overal
 
     // Document Title Banner
     const bannerY = 106;
-    doc.rect(36, bannerY, 523, 20).fill('#123D32');
+    doc.rect(36, bannerY, 523, 20).fill('#003050');
     doc.fillColor('#FFFFFF').fontSize(11).font('Helvetica-Bold')
       .text('OFFICIAL INTERIM ACADEMIC TRANSCRIPT', 36, bannerY + 5, { width: 523, align: 'center' });
 
     // Student Information Grid
     const infoY = 132;
-    doc.rect(36, infoY, 523, 62).lineWidth(1).strokeColor('#DDE8E1').stroke();
-    doc.fillColor('#F5F7F4').rect(37, infoY + 1, 521, 60).fill();
+    doc.rect(36, infoY, 523, 62).lineWidth(1).strokeColor('#D4E0EE').stroke();
+    doc.fillColor('#F5F8FC').rect(37, infoY + 1, 521, 60).fill();
 
-    doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#123D32');
+    doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#003050');
     doc.text('STUDENT NAME:', 46, infoY + 8);
     doc.text("FATHER'S NAME:", 46, infoY + 22);
     doc.text('REGISTRATION NO:', 46, infoY + 36);
     doc.text('ACADEMIC PROGRAM:', 46, infoY + 50);
 
-    doc.font('Helvetica').fillColor('#26352F');
+    doc.font('Helvetica').fillColor('#003050');
     doc.text(student.name.toUpperCase(), 150, infoY + 8);
     doc.text(student.father_name.toUpperCase(), 150, infoY + 22);
     doc.text(student.registration_no, 150, infoY + 36);
     doc.text(`${student.program_name || student.program_code}`, 150, infoY + 50);
 
-    doc.font('Helvetica-Bold').fillColor('#123D32');
+    doc.font('Helvetica-Bold').fillColor('#003050');
     doc.text('BATCH / INTAKE:', 340, infoY + 8);
     doc.text('CURRENT STATUS:', 340, infoY + 22);
     doc.text('DATE OF ISSUE:', 340, infoY + 36);
     doc.text('DEGREE DURATION:', 340, infoY + 50);
 
-    doc.font('Helvetica').fillColor('#26352F');
+    doc.font('Helvetica').fillColor('#003050');
     doc.text(student.batch, 440, infoY + 8);
     doc.text(student.status || 'Active / Regular', 440, infoY + 22);
     doc.text(new Date().toISOString().split('T')[0], 440, infoY + 36);
@@ -113,15 +113,15 @@ function generateInterimTranscriptPDF(student, semestersWithCourses = [], overal
       }
 
       // Semester Header Box
-      doc.rect(36, currentY, 523, 16).fill('#26352F');
+      doc.rect(36, currentY, 523, 16).fill('#0B4A78');
       doc.fillColor('#FFFFFF').fontSize(8.5).font('Helvetica-Bold')
-        .text(`SEMESTER ${sem.semester_number} (${sem.term || 'Fall'} ${sem.academic_year || '2023'})`, 42, currentY + 4);
+        .text(`SEMESTER ${sem.semester_number}`, 42, currentY + 4);
 
       currentY += 16;
 
       // Table Header
-      doc.rect(36, currentY, 523, 14).fill('#DDE8E1');
-      doc.fillColor('#0F172A').fontSize(7.5).font('Helvetica-Bold');
+      doc.rect(36, currentY, 523, 14).fill('#DBE6F2');
+      doc.fillColor('#003050').fontSize(7.5).font('Helvetica-Bold');
       doc.text('Course Code', 42, currentY + 3);
       doc.text('Course Title', 110, currentY + 3);
       doc.text('CH', 290, currentY + 3);
@@ -135,7 +135,7 @@ function generateInterimTranscriptPDF(student, semestersWithCourses = [], overal
       // Table Rows
       const courses = sem.courses || [];
       courses.forEach((c, idx) => {
-        const bg = idx % 2 === 0 ? '#FFFFFF' : '#F5F7F4';
+        const bg = idx % 2 === 0 ? '#FFFFFF' : '#F5F8FC';
         doc.rect(36, currentY, 523, 13).fill(bg);
 
         const code = c.course_code || c.courseCode || '';
@@ -155,7 +155,7 @@ function generateInterimTranscriptPDF(student, semestersWithCourses = [], overal
 
         // Fail grade in red
         const isF = (c.grade || '').toUpperCase() === 'F';
-        doc.fillColor(isF ? '#C4161C' : '#123D32').font(isF ? 'Helvetica-Bold' : 'Helvetica')
+        doc.fillColor(isF ? '#C4161C' : '#003050').font(isF ? 'Helvetica-Bold' : 'Helvetica')
           .text(c.grade || 'P', 435, currentY + 2);
 
         doc.fillColor('#334155').font('Helvetica')
@@ -165,8 +165,8 @@ function generateInterimTranscriptPDF(student, semestersWithCourses = [], overal
       });
 
       // Semester Summary Row
-      doc.rect(36, currentY, 523, 14).fill('#E9F1EE');
-      doc.fillColor('#123D32').fontSize(7.5).font('Helvetica-Bold');
+      doc.rect(36, currentY, 523, 14).fill('#E8EFF7');
+      doc.fillColor('#003050').fontSize(7.5).font('Helvetica-Bold');
       doc.text(`Semester Total CH: ${sem.total_ch || 0}   |   Earned CH: ${sem.earned_ch || 0}   |   SGPA: ${Number(sem.sgpa || 0).toFixed(2)}   |   Cumulative CGPA: ${Number(sem.cgpa || overallStats.cgpa || 0).toFixed(2)}`, 42, currentY + 3);
 
       currentY += 18;
@@ -179,7 +179,7 @@ function generateInterimTranscriptPDF(student, semestersWithCourses = [], overal
     }
 
     doc.moveDown(0.5);
-    doc.rect(36, currentY, 523, 30).fill('#123D32');
+    doc.rect(36, currentY, 523, 30).fill('#003050');
     doc.fillColor('#FFFFFF').fontSize(9).font('Helvetica-Bold');
     doc.text('CUMULATIVE ACADEMIC RECORD SUMMARY', 42, currentY + 5);
 
@@ -189,7 +189,7 @@ function generateInterimTranscriptPDF(student, semestersWithCourses = [], overal
     currentY += 40;
 
     // Grading Legend & Signatures
-    doc.rect(36, currentY, 523, 32).lineWidth(0.5).strokeColor('#DDE8E1').stroke();
+    doc.rect(36, currentY, 523, 32).lineWidth(0.5).strokeColor('#D4E0EE').stroke();
     doc.fillColor('#475569').fontSize(6.5).font('Helvetica')
       .text('GRADING SCALE: A (4.00, >=85%), A- (3.67, 80-84%), B+ (3.33, 75-79%), B (3.00, 70-74%), B- (2.67, 65-69%), C+ (2.33, 61-64%), C (2.00, 58-60%), C- (1.67, 55-57%), D (1.00, 50-54%), F (0.00, <50%).', 42, currentY + 4, { width: 510 })
       .text('Note: This is a verified electronic interim transcript issued for academic and evaluation purposes.', 42, currentY + 18);
@@ -201,7 +201,7 @@ function generateInterimTranscriptPDF(student, semestersWithCourses = [], overal
       .moveTo(50, currentY + 25).lineTo(180, currentY + 25).stroke()
       .moveTo(380, currentY + 25).lineTo(510, currentY + 25).stroke();
 
-    doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#26352F')
+    doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#003050')
       .text('Prepared & Checked By', 50, currentY + 28, { width: 130, align: 'center' })
       .text('Controller of Examinations', 380, currentY + 28, { width: 130, align: 'center' });
 
@@ -248,7 +248,7 @@ function generateAdmitCardPDF(student, registeredCourses = [], examSchedule = []
       }
     }
     if (!hasLogo) {
-      doc.rect(42, 48, 45, 45).fill('#123D32');
+      doc.rect(42, 48, 45, 45).fill('#003050');
       doc.fillColor('#FFFFFF').fontSize(14).font('Helvetica-Bold').text('GU', 45, 62, { width: 39, align: 'center' });
     }
 
@@ -256,22 +256,22 @@ function generateAdmitCardPDF(student, registeredCourses = [], examSchedule = []
     doc.fillColor(universityConfig.colors.navy).fontSize(16).font('Helvetica-Bold')
       .text(universityConfig.name.toUpperCase(), 95, 48);
 
-    doc.fillColor(universityConfig.colors.skyBlue).fontSize(9).font('Helvetica-Bold')
+    doc.fillColor('#B88010').fontSize(9).font('Helvetica-Bold')
       .text('CONTROLLER OF EXAMINATIONS - ROLL NUMBER SLIP / ADMIT CARD', 95, 66);
 
     doc.fillColor(universityConfig.colors.charcoal).fontSize(8).font('Helvetica')
-      .text(`Sheikhupura Campus | End Semester Examinations - Spring 2024`, 95, 78);
+      .text(`Sheikhupura Campus | Official Examination Date Sheet & Admission Slip`, 95, 78);
 
     // Admit Card Banner
     const bannerY = 104;
-    doc.rect(36, bannerY, 523, 20).fill('#123D32');
+    doc.rect(36, bannerY, 523, 20).fill('#003050');
     doc.fillColor('#FFFFFF').fontSize(11).font('Helvetica-Bold')
       .text('EXAMINATION ADMISSION SLIP (STUDENT COPY)', 36, bannerY + 5, { width: 523, align: 'center' });
 
     // Student Information Grid + Photo Placeholder
     const infoY = 130;
-    doc.rect(36, infoY, 430, 85).lineWidth(1).strokeColor('#DDE8E1').stroke();
-    doc.fillColor('#F5F7F4').rect(37, infoY + 1, 428, 83).fill();
+    doc.rect(36, infoY, 430, 85).lineWidth(1).strokeColor('#D4E0EE').stroke();
+    doc.fillColor('#F5F8FC').rect(37, infoY + 1, 428, 83).fill();
 
     // Photo Box Placeholder
     doc.rect(475, infoY, 84, 85).lineWidth(1).strokeColor('#94A3B8').stroke();
@@ -281,14 +281,14 @@ function generateAdmitCardPDF(student, registeredCourses = [], examSchedule = []
       .font('Helvetica').fontSize(6.5)
       .text('(Affix passport size photograph)', 478, infoY + 44, { width: 78, align: 'center' });
 
-    doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#123D32');
+    doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#003050');
     doc.text('CANDIDATE NAME:', 46, infoY + 10);
     doc.text("FATHER'S NAME:", 46, infoY + 26);
     doc.text('REGISTRATION NO:', 46, infoY + 42);
     doc.text('PROGRAM & BATCH:', 46, infoY + 58);
     doc.text('EXAMINATION CENTER:', 46, infoY + 74);
 
-    doc.font('Helvetica').fillColor('#26352F');
+    doc.font('Helvetica').fillColor('#003050');
     doc.text(student.name.toUpperCase(), 155, infoY + 10);
     doc.text(student.father_name.toUpperCase(), 155, infoY + 26);
     doc.text(student.registration_no, 155, infoY + 42);
@@ -297,15 +297,15 @@ function generateAdmitCardPDF(student, registeredCourses = [], examSchedule = []
 
     // Examination Dates Table
     let currentY = 228;
-    doc.rect(36, currentY, 523, 18).fill('#26352F');
+    doc.rect(36, currentY, 523, 18).fill('#003050');
     doc.fillColor('#FFFFFF').fontSize(8.5).font('Helvetica-Bold')
       .text('REGISTERED COURSES & DATE SHEET', 42, currentY + 5);
 
     currentY += 18;
 
     // Table Header
-    doc.rect(36, currentY, 523, 16).fill('#DDE8E1');
-    doc.fillColor('#0F172A').fontSize(7.5).font('Helvetica-Bold');
+    doc.rect(36, currentY, 523, 16).fill('#DBE6F2');
+    doc.fillColor('#003050').fontSize(7.5).font('Helvetica-Bold');
     doc.text('Course Code', 42, currentY + 4);
     doc.text('Course Title', 115, currentY + 4);
     doc.text('Exam Date', 290, currentY + 4);
@@ -315,26 +315,28 @@ function generateAdmitCardPDF(student, registeredCourses = [], examSchedule = []
 
     currentY += 16;
 
-    const scheduleList = examSchedule && examSchedule.length > 0 ? examSchedule : [
-      { course_code: 'CS401', course_title: 'Operating Systems', exam_date: '2026-11-20', start_time: '09:00:00', end_time: '12:00:00', room: 'Hall A' },
-      { course_code: 'CS402', course_title: 'Design and Analysis of Algorithms', exam_date: '2026-11-23', start_time: '09:00:00', end_time: '12:00:00', room: 'Hall A' },
-      { course_code: 'CS403', course_title: 'Computer Communication & Networks', exam_date: '2026-11-26', start_time: '09:00:00', end_time: '12:00:00', room: 'Hall B' },
-      { course_code: 'AI401', course_title: 'Introduction to Artificial Intelligence', exam_date: '2026-11-29', start_time: '09:00:00', end_time: '12:00:00', room: 'Auditorium' }
-    ];
+    const scheduleList = Array.isArray(examSchedule) ? examSchedule : [];
+
+    if (scheduleList.length === 0) {
+      doc.rect(36, currentY, 523, 24).fill('#F5F8FC');
+      doc.fillColor('#475569').fontSize(8).font('Helvetica-Oblique')
+        .text('No examination schedule or admit slip has been uploaded by Administration yet.', 42, currentY + 8);
+      currentY += 24;
+    }
 
     scheduleList.forEach((item, idx) => {
-      const bg = idx % 2 === 0 ? '#FFFFFF' : '#F5F7F4';
+      const bg = idx % 2 === 0 ? '#FFFFFF' : '#F5F8FC';
       doc.rect(36, currentY, 523, 20).fill(bg);
 
       doc.fillColor('#334155').fontSize(7.5).font('Helvetica');
-      doc.text(item.course_code, 42, currentY + 5);
+      doc.text(item.course_code || '', 42, currentY + 5);
       doc.text((item.course_title || item.title || '').substring(0, 32), 115, currentY + 5);
       doc.text(String(item.exam_date || 'TBA'), 290, currentY + 5);
-      doc.text(`${item.start_time || '09:00'} - ${item.end_time || '12:00'}`, 375, currentY + 5);
-      doc.text(item.room || 'Hall A', 450, currentY + 5);
+      doc.text(`${item.start_time || 'TBA'}${item.end_time ? ' - ' + item.end_time : ''}`, 375, currentY + 5);
+      doc.text(item.room || 'Exam Hall', 450, currentY + 5);
 
       // Signature line for invigilator
-      doc.strokeColor('#DDE8E1').lineWidth(0.5).moveTo(500, currentY + 14).lineTo(550, currentY + 14).stroke();
+      doc.strokeColor('#D4E0EE').lineWidth(0.5).moveTo(500, currentY + 14).lineTo(550, currentY + 14).stroke();
 
       currentY += 20;
     });
@@ -363,7 +365,7 @@ function generateAdmitCardPDF(student, registeredCourses = [], examSchedule = []
       .moveTo(50, currentY + 25).lineTo(180, currentY + 25).stroke()
       .moveTo(380, currentY + 25).lineTo(510, currentY + 25).stroke();
 
-    doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#26352F')
+    doc.fontSize(7.5).font('Helvetica-Bold').fillColor('#003050')
       .text('Student Signature', 50, currentY + 28, { width: 130, align: 'center' })
       .text('Controller of Examinations', 380, currentY + 28, { width: 130, align: 'center' });
 

@@ -408,9 +408,17 @@ async function loadDashboard() {
       const attSub = document.getElementById('tile-attendance-sub');
       const attContainer = document.getElementById('tile-attendance-container');
       const attBadge = document.getElementById('tile-attendance-badge');
+      const transCount = document.getElementById('tile-transcript-count');
+      const transSub = document.getElementById('tile-transcript-sub');
+      const admitCount = document.getElementById('tile-admit-count');
+      const admitSub = document.getElementById('tile-admit-sub');
 
       if (attCount) attCount.innerText = t.administration.attendance.countText;
       if (attSub) attSub.innerText = t.administration.attendance.subText;
+      if (transCount && t.administration.transcript) transCount.innerText = t.administration.transcript.countText;
+      if (transSub && t.administration.transcript) transSub.innerText = t.administration.transcript.subText;
+      if (admitCount && t.administration.admitCard) admitCount.innerText = t.administration.admitCard.countText;
+      if (admitSub && t.administration.admitCard) admitSub.innerText = t.administration.admitCard.subText;
       if (t.administration.attendance.isWarning) {
         if (attContainer) attContainer.classList.add('warning-tile');
         if (attBadge) attBadge.classList.remove('hidden');
@@ -906,6 +914,16 @@ async function loadTranscriptView(container) {
     const data = await res.json();
     if (!data.success) throw new Error(data.error);
 
+    if (!data.semesters || data.semesters.length === 0) {
+      container.innerHTML = `
+        <div class="p-8 text-center text-slate-400 space-y-2">
+          <p class="text-sm font-semibold text-slate-200">No examination results uploaded yet.</p>
+          <p class="text-xs">Official interim transcript will appear automatically once Administration uploads semester marks.</p>
+        </div>
+      `;
+      return;
+    }
+
     let html = `
       <div class="space-y-6">
         <div class="flex justify-end gap-3 no-print">
@@ -1181,6 +1199,10 @@ async function loadDegreeAuditView(container) {
           <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
     `;
 
+    if (a.completedCourses.length === 0) {
+      html += `<div class="col-span-full p-4 rounded-lg bg-slate-800/40 border border-slate-700 text-slate-400 text-center">No completed courses recorded yet. Degree audit updates after Administration uploads results.</div>`;
+    }
+
     a.completedCourses.forEach(c => {
       html += `
         <div class="p-2.5 rounded-lg bg-slate-800/40 border border-slate-700 flex justify-between items-center">
@@ -1290,6 +1312,16 @@ async function loadAdmitCardView(container) {
     const data = await res.json();
     if (!data.success) throw new Error(data.error);
 
+    if (!data.issued || !data.examSchedule || data.examSchedule.length === 0) {
+      container.innerHTML = `
+        <div class="p-8 text-center text-slate-400 space-y-2">
+          <p class="text-sm font-semibold text-slate-200">Examination Admit Card Not Issued Yet</p>
+          <p class="text-xs">No exam hall slip or date sheet has been uploaded by Administration yet.</p>
+        </div>
+      `;
+      return;
+    }
+
     let html = `
       <div class="space-y-6">
         <div class="flex justify-end gap-3 no-print">
@@ -1358,123 +1390,9 @@ async function loadAdmitCardView(container) {
 
 function loadAcademicCalendarView(container) {
   container.innerHTML = `
-    <div class="space-y-6">
-      <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 p-4 rounded-xl bg-gradient-to-r from-blue-950/70 to-slate-900 border border-blue-500/30">
-        <div>
-          <h3 class="text-sm font-bold text-white flex items-center gap-2">
-            <span>📅</span>
-            <span>Ghani University Academic Calendar &amp; Key Deadlines</span>
-          </h3>
-          <p class="text-xs text-[#C89028] mt-0.5">Academic Session 2026 – 2027 • Approved by University Academic Council</p>
-        </div>
-        <span class="px-3 py-1 rounded-full text-xs font-bold bg-sky-500/20 text-[#C89028] border border-sky-500/30">
-          Fall 2026 &amp; Spring 2027
-        </span>
-      </div>
-
-      <!-- Schedule Table -->
-      <div class="overflow-x-auto rounded-xl border border-slate-700">
-        <table class="w-full text-left text-xs">
-          <thead class="bg-slate-800 text-slate-300 border-b border-slate-700">
-            <tr>
-              <th class="p-3">Academic Activity / Milestone</th>
-              <th class="p-3">Semester</th>
-              <th class="p-3">Scheduled Dates</th>
-              <th class="p-3">Status</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-800 bg-slate-900/60">
-            <tr class="hover:bg-slate-800/40">
-              <td class="p-3 font-semibold text-white">Orientation &amp; Commencement of Classes</td>
-              <td class="p-3 text-slate-300">Fall 2026</td>
-              <td class="p-3 font-mono text-[#C89028]">Monday, Aug 17, 2026</td>
-              <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-[#C89028]">Completed</span></td>
-            </tr>
-            <tr class="hover:bg-slate-800/40">
-              <td class="p-3 font-semibold text-white">Course Add / Drop &amp; Section Changes</td>
-              <td class="p-3 text-slate-300">Fall 2026</td>
-              <td class="p-3 font-mono text-slate-300">Aug 17 – Aug 28, 2026</td>
-              <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-[#C89028]">Closed</span></td>
-            </tr>
-            <tr class="hover:bg-slate-800/40">
-              <td class="p-3 font-semibold text-white">1st Mandatory Attendance Review (75% Check)</td>
-              <td class="p-3 text-slate-300">Fall 2026</td>
-              <td class="p-3 font-mono text-slate-300">Friday, Sep 25, 2026</td>
-              <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-[#C89028]">Completed</span></td>
-            </tr>
-            <tr class="hover:bg-slate-800/40 bg-blue-950/20">
-              <td class="p-3 font-bold text-sky-200">Mid-Term Examination Week</td>
-              <td class="p-3 text-slate-300">Fall 2026</td>
-              <td class="p-3 font-mono text-amber-300 font-bold">Oct 12 – Oct 19, 2026</td>
-              <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-400">Active Cycle</span></td>
-            </tr>
-            <tr class="hover:bg-slate-800/40">
-              <td class="p-3 font-semibold text-white">Mid-Term Result Notification &amp; Script Inspection</td>
-              <td class="p-3 text-slate-300">Fall 2026</td>
-              <td class="p-3 font-mono text-slate-300">Monday, Oct 26, 2026</td>
-              <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-500/20 text-[#C89028]">Upcoming</span></td>
-            </tr>
-            <tr class="hover:bg-slate-800/40">
-              <td class="p-3 font-semibold text-white">Last Date for Course Withdrawal (Grade W)</td>
-              <td class="p-3 text-slate-300">Fall 2026</td>
-              <td class="p-3 font-mono text-slate-300">Friday, Nov 13, 2026</td>
-              <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-700 text-slate-300">Scheduled</span></td>
-            </tr>
-            <tr class="hover:bg-slate-800/40">
-              <td class="p-3 font-semibold text-white">Final Project / Assignment Submissions on Slate</td>
-              <td class="p-3 text-slate-300">Fall 2026</td>
-              <td class="p-3 font-mono text-teal-400">Friday, Dec 04, 2026</td>
-              <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold bg-teal-500/20 text-teal-300">Scheduled</span></td>
-            </tr>
-            <tr class="hover:bg-slate-800/40">
-              <td class="p-3 font-semibold text-white">Issuance of Examination Admit Cards</td>
-              <td class="p-3 text-slate-300">Fall 2026</td>
-              <td class="p-3 font-mono text-slate-300">Monday, Dec 07, 2026</td>
-              <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-700 text-slate-300">Scheduled</span></td>
-            </tr>
-            <tr class="hover:bg-slate-800/40 bg-blue-950/20">
-              <td class="p-3 font-bold text-sky-200">Terminal / Final Examinations</td>
-              <td class="p-3 text-slate-300">Fall 2026</td>
-              <td class="p-3 font-mono text-[#C89028] font-bold">Dec 14 – Dec 30, 2026</td>
-              <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/20 text-blue-300">Scheduled</span></td>
-            </tr>
-            <tr class="hover:bg-slate-800/40">
-              <td class="p-3 font-semibold text-white">Official Gazette Result Notification</td>
-              <td class="p-3 text-slate-300">Fall 2026</td>
-              <td class="p-3 font-mono text-[#C89028] font-bold">Friday, Jan 08, 2027</td>
-              <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300">Scheduled</span></td>
-            </tr>
-            <tr class="hover:bg-slate-800/40">
-              <td class="p-3 font-semibold text-white">Semester Break / Winter Vacation</td>
-              <td class="p-3 text-slate-300">Recess</td>
-              <td class="p-3 font-mono text-slate-300">Jan 01 – Jan 15, 2027</td>
-              <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-700 text-slate-300">Recess</span></td>
-            </tr>
-            <tr class="hover:bg-slate-800/40">
-              <td class="p-3 font-semibold text-white">Spring 2027 Semester Commencement</td>
-              <td class="p-3 text-slate-300">Spring 2027</td>
-              <td class="p-3 font-mono text-[#C89028]">Monday, Jan 18, 2027</td>
-              <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-700 text-slate-300">Next Term</span></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <!-- University Academic Regulations Box -->
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-        <div class="p-4 rounded-xl bg-slate-800/50 border border-slate-700 space-y-2">
-          <h4 class="font-bold text-[#C89028]">Attendance Regulations</h4>
-          <p class="text-slate-300 leading-relaxed">
-            Minimum 75% class attendance is mandatory in each registered course to be eligible for Terminal Examinations. Students falling below 75% will be debarred as per university policy.
-          </p>
-        </div>
-        <div class="p-4 rounded-xl bg-slate-800/50 border border-slate-700 space-y-2">
-          <h4 class="font-bold text-[#C89028]">Grading Policy (4.00 Scale)</h4>
-          <p class="text-slate-300 leading-relaxed">
-            A (85%+ = 4.00), A- (80-84% = 3.67), B+ (75-79% = 3.33), B (70-74% = 3.00), C (58-64% = 2.00), D (50-54% = 1.00), F (&lt;50% = 0.00). Minimum CGPA for degree award is 2.00.
-          </p>
-        </div>
-      </div>
+    <div class="p-8 text-center text-slate-400 space-y-2">
+      <p class="text-sm font-semibold text-slate-200">No Academic Calendar Uploaded Yet</p>
+      <p class="text-xs">Official academic dates will only appear here when uploaded from the Administrator Portal.</p>
     </div>
   `;
 }

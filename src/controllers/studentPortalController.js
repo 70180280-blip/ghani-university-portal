@@ -200,19 +200,10 @@ async function getDashboardData(req, res) {
         WHERE e.student_id = ?
         ORDER BY e.semester_number DESC
       `, [studentId]);
-      if (anyEnrollments.length > 0) {
-        registeredCourses = anyEnrollments;
-      } else {
-        const [defaultCourses] = await db.query(`
-          SELECT code as course_code, title, credit_hours, lecture_hours, lab_hours, department, prerequisite
-          FROM courses
-          LIMIT 5
-        `);
-        registeredCourses = defaultCourses;
-      }
+      registeredCourses = anyEnrollments || [];
     }
 
-    // 4. Timetable for Today
+    // 4. Timetable for Today & Total Program Timetable Check
     const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     const currentDay = days[new Date().getDay()];
 
@@ -222,11 +213,32 @@ async function getDashboardData(req, res) {
       ORDER BY start_time ASC
     `, [student.program_code, student.current_semester, currentDay]);
 
-    // 5. Degree Audit calculations
+    const [[timetableCountRow]] = await db.query(`
+      SELECT COUNT(*) as c FROM timetable
+      WHERE program_code = ? AND semester_number = ?
+    `, [student.program_code, student.current_semester]);
+    const hasUploadedTimetable = (timetableCountRow?.c || 0) > 0;
+
+    // 5. Admit Card / Exam Hall Slip Status
+    const [admitSlips] = await db.query(`
+      SELECT semester_number FROM exam_hall_slips
+      WHERE student_id = ? OR UPPER(TRIM(registration_no)) = ?
+      ORDER BY semester_number DESC LIMIT 1
+    `, [studentId, student.registration_no]);
+
+    const [[examSchedCountRow]] = await db.query(`
+      SELECT COUNT(*) as c FROM exam_schedule
+      WHERE program_code = ? AND semester_number = ?
+    `, [student.program_code, student.current_semester]);
+    const hasExamSlip = admitSlips.length > 0 || (examSchedCountRow?.c || 0) > 0;
+
+    // 6. Degree Audit calculations
     const totalRequiredCH = student.total_ch_required || 130;
     const earnedCH = overallStats.earnedCH || 0;
     const remainingCH = Math.max(0, totalRequiredCH - earnedCH);
     const degreeProgressPct = Math.round((earnedCH / totalRequiredCH) * 100);
+    const hasResults = semesterList.length > 0;
+    const hasAttendance = overallAtt.total > 0;
 
     return res.json({
       success: true,
@@ -241,8 +253,10 @@ async function getDashboardData(req, res) {
         results: {
           myResults: {
             title: 'My Results',
-            countText: `${semesterList.length} Semesters`,
-            subText: `Latest SGPA: ${latestSem.sgpa.toFixed(2)} | CGPA: ${overallStats.cgpa.toFixed(2)}`,
+            countText: hasResults ? `${semesterList.length} Semesters` : 'No Results Yet',
+            subText: hasResults
+              ? `Latest SGPA: ${latestSem.sgpa.toFixed(2)} | CGPA: ${overallStats.cgpa.toFixed(2)}`
+              : 'No results uploaded by Admin yet',
             icon: 'award'
           },
           degreeAudit: {
@@ -255,19 +269,23 @@ async function getDashboardData(req, res) {
         academics: {
           registeredCourses: {
             title: 'Registered Courses',
-            countText: `${registeredCourses.length} Courses`,
-            subText: `Semester ${student.current_semester} Registered Load`,
+            countText: registeredCourses.length > 0 ? `${registeredCourses.length} Courses` : 'Not Uploaded',
+            subText: registeredCourses.length > 0
+              ? `Semester ${student.current_semester} Registered Load`
+              : 'No course registrations uploaded by Admin yet',
             icon: 'book-open'
           },
           timetable: {
             title: 'My Timetable',
-            countText: `${todayClasses.length} Classes Today`,
-            subText: todayClasses.length > 0 ? `Next: ${todayClasses[0].course_code} at ${todayClasses[0].start_time.slice(0, 5)}` : 'No more lectures today',
+            countText: hasUploadedTimetable ? `${todayClasses.length} Classes Today` : 'Not Uploaded',
+            subText: hasUploadedTimetable
+              ? (todayClasses.length > 0 ? `Next: ${todayClasses[0].course_code} at ${todayClasses[0].start_time.slice(0, 5)}` : 'No classes scheduled today')
+              : 'Timetable not uploaded by Admin yet',
             icon: 'calendar'
           },
           personalDetails: {
             title: 'My Personal Details',
-            countText: 'Active Student',
+            countText: student.status || 'Active Student',
             subText: `${student.program_code} | Batch ${student.batch}`,
             icon: 'user'
           }
@@ -275,21 +293,25 @@ async function getDashboardData(req, res) {
         administration: {
           attendance: {
             title: 'Attendance Report',
-            countText: `${overallAtt.percentage}% Overall`,
-            subText: atRiskCount > 0 ? `Warning: ${atRiskCount} Course(s) Below 75%` : 'All Courses Above 75% Threshold',
-            isWarning: atRiskCount > 0 || overallAtt.isAtRisk,
+            countText: hasAttendance ? `${overallAtt.percentage}% Overall` : 'Not Uploaded',
+            subText: hasAttendance
+              ? (atRiskCount > 0 ? `Warning: ${atRiskCount} Course(s) Below 75%` : 'All Courses Above 75% Threshold')
+              : 'Attendance not uploaded by Admin yet',
+            isWarning: hasAttendance && (atRiskCount > 0 || overallAtt.isAtRisk),
             icon: 'clock'
           },
           transcript: {
             title: 'Interim Transcript',
-            countText: 'Verified Record',
-            subText: 'Official Printable Transcript PDF',
+            countText: hasResults ? 'Verified Record' : 'No Results Yet',
+            subText: hasResults ? 'Official Printable Transcript PDF' : 'Transcript updates once results are uploaded',
             icon: 'file-text'
           },
           admitCard: {
             title: 'Admit Card',
-            countText: 'Exam Hall Pass',
-            subText: 'Spring 2024 End-Semester Slip',
+            countText: hasExamSlip ? 'Exam Hall Pass' : 'Not Issued Yet',
+            subText: hasExamSlip
+              ? (admitSlips.length > 0 ? `Semester ${admitSlips[0].semester_number} Official Slip` : `${examSchedCountRow.c} Scheduled Exam(s)`)
+              : 'No exam hall slip uploaded by Admin yet',
             icon: 'credit-card'
           }
         },
@@ -584,17 +606,7 @@ async function getRegisteredCourses(req, res) {
         WHERE e.student_id = ?
         ORDER BY e.semester_number DESC
       `, [student.id]);
-      if (anyEnrollments.length > 0) {
-        courses = anyEnrollments;
-      } else {
-        const [defaultCourses] = await db.query(`
-          SELECT code as course_code, title, credit_hours, lecture_hours, lab_hours, department, prerequisite,
-                 'Faculty Member' as teacher_name, 'A' as section, 'Registered' as status
-          FROM courses
-          LIMIT 5
-        `);
-        courses = defaultCourses;
-      }
+      courses = anyEnrollments || [];
     }
 
     return res.json({
@@ -781,6 +793,7 @@ async function getAdmitCard(req, res) {
 
       return res.json({
         success: true,
+        issued: true,
         student: {
           ...student,
           name: slip.student_name || student.name,
@@ -810,9 +823,10 @@ async function getAdmitCard(req, res) {
 
     return res.json({
       success: true,
+      issued: schedule.length > 0,
       student,
       examSchedule: schedule,
-      examCenter: 'Main Academic Block, Sheikhupura Campus'
+      examCenter: schedule.length > 0 ? 'Main Academic Block, Sheikhupura Campus' : null
     });
   } catch (err) {
     console.error('[Student Portal] Error fetching admit card:', err);
