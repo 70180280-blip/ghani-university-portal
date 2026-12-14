@@ -1014,55 +1014,44 @@ function heuristicDataExtractor(text, instruction, existingStudents, courses) {
 }
 
 // ============================================================================
-// 6. SAFE ADMIN AI SEARCH (Maps Natural Language to Parameterized Queries)
+// 6. SAFE ADMIN AI SEARCH (Deterministic Lookup + Parameterized AI Queries)
 // ============================================================================
 
-async function translateAdminNaturalSearch(userQuery) {
-  const systemInstruction = `
-You are the Database Security Gatekeeper for Ghani University.
-The admin has asked a natural language query: "${userQuery}".
-You must translate this question into a SAFE, READ-ONLY parameterized query using only the following tables:
-- students (id, registration_no, name, father_name, program_code, batch, current_semester, status)
-- results (id, student_id, course_code, semester_number, total_obtained, total_max, percentage, grade, grade_point, is_passed)
-- attendance (id, student_id, course_code, lecture_date, status)
-- semesters (id, student_id, semester_number, sgpa, earned_ch, total_ch, percentage)
-- courses (code, title, credit_hours, department)
-
-STRICT SECURITY RULES:
-1. ONLY SELECT queries are permitted. Never generate INSERT, UPDATE, DELETE, DROP, ALTER, or EXEC.
-2. Return a parameterized query with '?' placeholders and an array of params.
-3. Return STRICT JSON only:
-{
-  "explanation": "...",
-  "sql": "SELECT ... FROM ... WHERE ...",
-  "params": [...]
-}
+const STUDENT_SUMMARY_SELECT = `
+  SELECT s.registration_no, s.name, s.father_name, s.program_code, s.batch,
+         s.current_semester, s.phone, s.father_phone, s.status,
+         (SELECT COUNT(DISTINCT r.semester_number) FROM results r WHERE r.student_id = s.id) AS semesters_recorded,
+         (SELECT COUNT(*) FROM results r WHERE r.student_id = s.id) AS total_courses,
+         COALESCE(
+           (SELECT ROUND(SUM(r.grade_point * COALESCE(c.credit_hours, 3)) / NULLIF(SUM(COALESCE(c.credit_hours, 3)), 0), 2)
+            FROM results r
+            LEFT JOIN courses c ON r.course_code = c.code
+            WHERE r.student_id = s.id),
+           0
+         ) AS cgpa
+  FROM students s
 `;
 
-  try {
-    const raw = await callGemini(userQuery, systemInstruction);
-    const cleaned = raw.replace(/```json/gi, '').replace(/```/gi, '').trim();
-    const parsed = JSON.parse(cleaned);
-
-    const sqlUpper = (parsed.sql || '').toUpperCase();
-    if (!sqlUpper.startsWith('SELECT') || sqlUpper.includes('DROP') || sqlUpper.includes('DELETE') || sqlUpper.includes('UPDATE')) {
-      throw new Error('Unsafe query detected');
-    }
-    return parsed;
-  } catch (err) {
-    console.warn('[AI Service] Gemini search translation fallback triggered:', err.message);
-    return fallbackNaturalSearch(userQuery);
-  }
-}
-
 /**
- * Whitelisted Fallback Search Translator
+ * Resolves clear single-student (roll number / name), batch, or preset analytical
+ * searches deterministically so exact lookups never fall back to full table dumps.
  */
-function fallbackNaturalSearch(q) {
-  const query = (q || '').toLowerCase();
+function buildDirectSearchQuery(userQuery) {
+  const original = String(userQuery || '').replace(/\s+/g, ' ').trim();
+  if (!original) return null;
+  const query = original.toLowerCase();
 
-  // Failed courses
-  if (query.includes('fail') || query.includes('failed') || query.includes('f grade')) {
+  // 1. Explicit full-list request
+  if (/^(?:show\s+|list\s+)?all\s+students?$/i.test(query) || /\b(?:entire|full)\s+registry\b/i.test(query)) {
+    return {
+      explanation: 'All registered students',
+      sql: `${STUDENT_SUMMARY_SELECT} ORDER BY s.registration_no ASC`,
+      params: []
+    };
+  }
+
+  // 2. Failed courses preset
+  if (/\b(?:fail|failed|failing|f\s+grade)\b/i.test(query) && !/\broll\b|\breg\b/i.test(query)) {
     return {
       explanation: 'Students who failed one or more courses (Grade F)',
       sql: `
@@ -1076,8 +1065,8 @@ function fallbackNaturalSearch(q) {
     };
   }
 
-  // Attendance below 75%
-  if (query.includes('attendance') || query.includes('75') || query.includes('below')) {
+  // 3. Attendance below 75% preset
+  if (/\battendance\b/i.test(query) || /\bbelow\s+75\b/i.test(query)) {
     return {
       explanation: 'Students with course attendance below 75%',
       sql: `
@@ -1097,8 +1086,8 @@ function fallbackNaturalSearch(q) {
     };
   }
 
-  // Top students by CGPA
-  if (query.includes('top') || query.includes('highest') || query.includes('best') || query.includes('cgpa')) {
+  // 4. Top students by CGPA preset
+  if (/\b(?:top|highest|best)\b/i.test(query) && /\b(?:cgpa|gpa|students?)\b/i.test(query)) {
     return {
       explanation: 'Top students ranked by semester GPA performance',
       sql: `
@@ -1114,15 +1103,127 @@ function fallbackNaturalSearch(q) {
     };
   }
 
-  // Default: list all active students
+  // 5. Batch filter (e.g. "batch 2022" or "Fall 2024 batch")
+  const batchMatch = original.match(/^(?:students?\s+(?:in|of|from)\s+)?batch\s*[:#-]?\s*([a-z0-9\- ]+)$/i);
+  if (batchMatch) {
+    const batchVal = batchMatch[1].trim();
+    return {
+      explanation: `Students enrolled in batch "${batchVal}"`,
+      sql: `
+        ${STUDENT_SUMMARY_SELECT}
+        WHERE LOWER(TRIM(s.batch)) = LOWER(TRIM(?))
+        ORDER BY s.registration_no ASC
+      `,
+      params: [batchVal]
+    };
+  }
+
+  // 6. Direct Roll Number / Registration Number search (strict single match)
+  const explicitRollMatch = original.match(/^(?:roll\s*(?:no|number)?|reg(?:istration)?\s*(?:no|number)?|student\s*id|id)\s*[:#-]?\s*([a-z0-9\-]+)$/i);
+  const cleanedRollToken = (explicitRollMatch ? explicitRollMatch[1] : original).trim();
+  const looksLikeRollNumber = Boolean(explicitRollMatch)
+    || /^\d{2,}$/.test(cleanedRollToken)
+    || (/^[a-z0-9\-]+$/i.test(cleanedRollToken) && /\d/.test(cleanedRollToken));
+
+  if (looksLikeRollNumber) {
+    return {
+      explanation: `Exact student match for Roll / Registration No "${cleanedRollToken}"`,
+      sql: `
+        ${STUDENT_SUMMARY_SELECT}
+        WHERE UPPER(TRIM(s.registration_no)) = UPPER(TRIM(?))
+        ORDER BY s.registration_no ASC
+      `,
+      params: [cleanedRollToken]
+    };
+  }
+
+  // 7. Direct Student Name search (strictly filters students matching that name)
+  const strippedName = original
+    .replace(/^(?:student\s+name|student|name|find|search|lookup|show|get)\s*[:#-]?\s*/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const isComplexAnalyticsQuestion = /\b(?:who|which|what|how\s+many|count|average|avg|sum|compare|greater|less|above|below|under|more\s+than|at\s+risk|probation|debarred|course|courses|subject|subjects|semester|semesters|exam|exams|marks|grade|grades|result|results|department|program|gpa|cgpa|sgpa)\b/i.test(query);
+
+  if (strippedName && !isComplexAnalyticsQuestion) {
+    return {
+      explanation: `Students matching name "${strippedName}"`,
+      sql: `
+        ${STUDENT_SUMMARY_SELECT}
+        WHERE LOWER(TRIM(s.name)) LIKE LOWER(?)
+        ORDER BY s.registration_no ASC
+      `,
+      params: [`%${strippedName}%`]
+    };
+  }
+
+  return null;
+}
+
+async function translateAdminNaturalSearch(userQuery) {
+  const direct = buildDirectSearchQuery(userQuery);
+  if (direct) {
+    return direct;
+  }
+
+  const systemInstruction = `
+You are the Database Security Gatekeeper for Ghani University.
+The admin has asked a natural language query: "${userQuery}".
+You must translate this question into a SAFE, READ-ONLY parameterized query using only the following tables:
+- students (id, registration_no, name, father_name, program_code, batch, current_semester, phone, father_phone, status)
+- results (id, student_id, course_code, semester_number, total_obtained, total_max, percentage, grade, grade_point, is_passed)
+- attendance (id, student_id, course_code, lecture_date, status)
+- semesters (id, student_id, semester_number, sgpa, earned_ch, total_ch, percentage)
+- courses (code, title, credit_hours, department)
+
+STRICT RULES:
+1. ONLY SELECT queries are permitted. Never generate INSERT, UPDATE, DELETE, DROP, ALTER, or EXEC.
+2. Return a parameterized query with '?' placeholders and an array of params.
+3. For text comparisons use LOWER(col) LIKE LOWER(?) so queries work on both PostgreSQL and MySQL.
+4. For roll numbers / registration numbers use strict equality: UPPER(TRIM(registration_no)) = UPPER(TRIM(?)).
+5. Never return an unfiltered SELECT * FROM students list unless the user explicitly asked for all students.
+6. Never use column aliases inside HAVING.
+7. Return STRICT JSON only:
+{
+  "explanation": "...",
+  "sql": "SELECT ... FROM ... WHERE ...",
+  "params": [...]
+}
+`;
+
+  try {
+    const raw = await callGemini(userQuery, systemInstruction);
+    const cleaned = raw.replace(/```json/gi, '').replace(/```/gi, '').trim();
+    const parsed = JSON.parse(cleaned);
+
+    const sqlUpper = (parsed.sql || '').toUpperCase().trim();
+    if (!sqlUpper.startsWith('SELECT') || /\b(DROP|DELETE|UPDATE|INSERT|ALTER|TRUNCATE)\b/.test(sqlUpper)) {
+      throw new Error('Unsafe query detected');
+    }
+    return parsed;
+  } catch (err) {
+    console.warn('[AI Service] Gemini search translation fallback triggered:', err.message);
+    return fallbackNaturalSearch(userQuery);
+  }
+}
+
+/**
+ * Whitelisted Fallback Search Translator (Never returns unrelated students for specific queries)
+ */
+function fallbackNaturalSearch(q) {
+  const direct = buildDirectSearchQuery(q);
+  if (direct) return direct;
+
+  const cleaned = String(q || '').replace(/\s+/g, ' ').trim();
   return {
-    explanation: 'Active student registry',
+    explanation: `Filtered student search for "${cleaned}"`,
     sql: `
-      SELECT id, registration_no, name, father_name, program_code, batch, current_semester, status
-      FROM students
-      ORDER BY registration_no ASC
+      ${STUDENT_SUMMARY_SELECT}
+      WHERE UPPER(TRIM(s.registration_no)) = UPPER(TRIM(?))
+         OR LOWER(TRIM(s.name)) LIKE LOWER(?)
+      ORDER BY s.registration_no ASC
     `,
-    params: []
+    params: [cleaned, `%${cleaned}%`]
   };
 }
 

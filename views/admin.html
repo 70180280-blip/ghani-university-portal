@@ -420,9 +420,11 @@
         </div>
 
         <div class="flex gap-2">
-          <input type="text" id="ai-search-input" placeholder="Search by student name, registration number, course code, or batch..."
+          <input type="text" id="ai-search-input"
+                 onkeydown="if(event.key==='Enter'){event.preventDefault();window.handleAiSearch();}"
+                 placeholder="Search by roll number (e.g. 418424), student name (e.g. Wajid Ali), or filter..."
                  class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#0B4A78] focus:ring-1 focus:ring-[#C89028]" />
-          <button onclick="window.handleAiSearch()" class="px-5 py-2.5 bg-[#0B4A78] hover:bg-[#003050] text-white border border-[#C89028]/40 rounded-xl text-xs font-bold transition">
+          <button type="button" onclick="window.handleAiSearch()" class="px-5 py-2.5 bg-[#0B4A78] hover:bg-[#003050] text-white border border-[#C89028]/40 rounded-xl text-xs font-bold transition">
             Search
           </button>
         </div>
