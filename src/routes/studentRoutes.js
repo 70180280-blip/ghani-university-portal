@@ -30,6 +30,7 @@ router.get('/personal-details', studentPortalController.getPersonalDetails);
 router.get('/details', studentPortalController.getPersonalDetails);
 router.get('/admit-card', studentPortalController.getAdmitCard);
 router.get('/admit-card/pdf', studentPortalController.downloadAdmitCardPDF);
+router.get('/academic-calendar', studentPortalController.getAcademicCalendar);
 
 // Protected AI endpoints (with rate limiting)
 router.post('/ai/chat', aiRateLimiter, studentAiController.chat);

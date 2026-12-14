@@ -608,16 +608,24 @@ async function confirmUpload(req, res) {
           }
         } else if (type === 'attendance') {
           if (!studentId) continue;
-          const held = Number(r.attendance_held) || 28;
-          const present = Number(r.attendance_present) || 0;
-          attendanceBulk.push([
-            studentId,
-            targetCourse,
-            new Date().toISOString().split('T')[0],
-            present >= held * 0.75 ? 'present' : 'absent',
-            `Imported batch: ${present}/${held} sessions attended`,
-            uploadId
-          ]);
+          const held = Math.max(1, Math.min(180, Math.round(Number(r.attendance_held) || 28)));
+          const present = Math.max(0, Math.min(held, Math.round(Number(r.attendance_present) || 0)));
+          const baseDate = new Date();
+          // Expand uploaded Held/Present totals into exact daily present/absent entries so percentage & charts match 100%
+          await db.query('DELETE FROM attendance WHERE student_id = ? AND course_code = ? AND upload_id = ?', [studentId, targetCourse, uploadId]);
+          for (let d = 0; d < held; d++) {
+            const dt = new Date(baseDate.getTime() - d * 86400000);
+            const dateStr = dt.toISOString().split('T')[0];
+            const status = d < present ? 'present' : 'absent';
+            attendanceBulk.push([
+              studentId,
+              targetCourse,
+              dateStr,
+              status,
+              `Imported batch: ${present}/${held} sessions attended`,
+              uploadId
+            ]);
+          }
           savedCount++;
         } else {
           if (!studentId) continue;
@@ -655,7 +663,7 @@ async function confirmUpload(req, res) {
         }
       }
 
-      // Bulk commit slips
+      // Bulk commit slips and sync student current_semester to latest issued slip semester
       for (let i = 0; i < slipsBulk.length; i += 50) {
         const chunk = slipsBulk.slice(i, i + 50);
         const ph = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
@@ -673,6 +681,19 @@ async function confirmUpload(req, res) {
             schedule_json = VALUES(schedule_json),
             upload_id = VALUES(upload_id)
         `, chunk.flat());
+
+        for (const rowVals of chunk) {
+          const slipStudentId = rowVals[1];
+          const slipSem = Number(rowVals[7]) || 0;
+          if (slipStudentId && slipSem > 0) {
+            try {
+              await db.query(
+                'UPDATE students SET current_semester = CASE WHEN current_semester < ? THEN ? ELSE current_semester END WHERE id = ?',
+                [slipSem, slipSem, slipStudentId]
+              );
+            } catch (e) {}
+          }
+        }
       }
 
       // Bulk commit attendance
@@ -695,19 +716,32 @@ async function confirmUpload(req, res) {
             assignment_marks, quiz_marks, mid_marks, final_marks,
             total_obtained, total_max, percentage, grade, grade_point, is_passed, upload_id
           ) VALUES ${ph}
-          ON DUPLICATE KEY UPDATE
-            assignment_marks = VALUES(assignment_marks),
-            quiz_marks = VALUES(quiz_marks),
-            mid_marks = VALUES(mid_marks),
-            final_marks = VALUES(final_marks),
-            total_obtained = VALUES(total_obtained),
-            total_max = VALUES(total_max),
-            percentage = VALUES(percentage),
-            grade = VALUES(grade),
-            grade_point = VALUES(grade_point),
-            is_passed = VALUES(is_passed),
-            upload_id = VALUES(upload_id)
-        `, chunk.flat());
+            ON DUPLICATE KEY UPDATE
+              assignment_marks = VALUES(assignment_marks),
+              quiz_marks = VALUES(quiz_marks),
+              mid_marks = VALUES(mid_marks),
+              final_marks = VALUES(final_marks),
+              total_obtained = VALUES(total_obtained),
+              total_max = VALUES(total_max),
+              percentage = VALUES(percentage),
+              grade = VALUES(grade),
+              grade_point = VALUES(grade_point),
+              is_passed = VALUES(is_passed),
+              upload_id = VALUES(upload_id)
+          `, chunk.flat());
+
+        for (const rRow of chunk) {
+          const stId = rRow[0];
+          const semVal = Number(rRow[2]) || 0;
+          if (stId && semVal > 0) {
+            try {
+              await db.query(
+                'UPDATE students SET current_semester = CASE WHEN current_semester < ? THEN ? ELSE current_semester END WHERE id = ?',
+                [semVal, semVal, stId]
+              );
+            } catch (e) {}
+          }
+        }
       }
 
       // Bulk commit semesters

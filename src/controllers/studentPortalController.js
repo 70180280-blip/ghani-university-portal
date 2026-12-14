@@ -45,6 +45,132 @@ async function resolveStudent(req) {
 }
 
 /**
+ * Find official uploaded Exam Hall Slip(s) for a student, prioritizing exact student_id & registration_no matches
+ * before roll_number or full name + father's name matches (prevents collisions between students sharing a name).
+ */
+async function findBestExamHallSlips(student) {
+  const regUpper = String(student.registration_no || '').toUpperCase().trim();
+  const nameUpper = String(student.name || '').toUpperCase().trim();
+  const fatherUpper = String(student.father_name || '').toUpperCase().trim();
+  const [slips] = await db.query(`
+    SELECT * FROM exam_hall_slips
+    WHERE student_id = ?
+       OR UPPER(TRIM(registration_no)) = ?
+       OR UPPER(TRIM(roll_number)) = ?
+       OR (UPPER(TRIM(student_name)) = ? AND (? = '' OR UPPER(TRIM(father_name)) = ?))
+    ORDER BY
+      CASE
+        WHEN student_id = ? THEN 0
+        WHEN UPPER(TRIM(registration_no)) = ? THEN 1
+        WHEN UPPER(TRIM(roll_number)) = ? THEN 2
+        ELSE 3
+      END,
+      semester_number DESC,
+      id DESC
+  `, [student.id, regUpper, regUpper, nameUpper, fatherUpper, fatherUpper, student.id, regUpper, regUpper]);
+  return slips || [];
+}
+
+/**
+ * Resolve student's effective current semester & active registered courses smoothly from:
+ * 1) enrollments table (if populated)
+ * 2) official exam_hall_slips papers (e.g. Semester 8 uploaded slips)
+ * 3) latest uploaded semester results
+ * 4) uploaded timetable courses for student's program/semester
+ */
+async function resolveEffectiveSemesterAndCourses(student, semesterList = [], admitSlips = []) {
+  const maxResultSem = (semesterList || []).reduce((mx, s) => Math.max(mx, Number(s.semester_number) || 0), 0);
+  const maxSlipSem = (admitSlips || []).reduce((mx, sl) => Math.max(mx, Number(sl.semester_number) || 0), 0);
+  const effectiveSemester = Math.max(Number(student.current_semester) || 1, maxResultSem, maxSlipSem);
+
+  let registeredCourses = [];
+  try {
+    const [enrolled] = await db.query(`
+      SELECT e.*, c.title, c.credit_hours, c.lecture_hours, c.lab_hours, c.department, c.prerequisite
+      FROM enrollments e
+      JOIN courses c ON e.course_code = c.code
+      WHERE e.student_id = ? AND e.semester_number = ?
+    `, [student.id, effectiveSemester]);
+    registeredCourses = enrolled || [];
+
+    if (registeredCourses.length === 0) {
+      const [anyEnrollments] = await db.query(`
+        SELECT e.*, c.title, c.credit_hours, c.lecture_hours, c.lab_hours, c.department, c.prerequisite
+        FROM enrollments e
+        JOIN courses c ON e.course_code = c.code
+        WHERE e.student_id = ?
+        ORDER BY e.semester_number DESC
+      `, [student.id]);
+      registeredCourses = anyEnrollments || [];
+    }
+  } catch (e) {}
+
+  // Fallback 1: Courses from uploaded Official Exam Hall Slip (current exam semester courses)
+  if (registeredCourses.length === 0 && Array.isArray(admitSlips) && admitSlips.length > 0) {
+    try {
+      const parsed = typeof admitSlips[0].schedule_json === 'string'
+        ? JSON.parse(admitSlips[0].schedule_json || '[]')
+        : (admitSlips[0].schedule_json || []);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const [catalog] = await db.query('SELECT code, title, credit_hours, lecture_hours, lab_hours, department FROM courses');
+        const catalogMap = new Map((catalog || []).map(c => [String(c.code || '').toUpperCase().trim(), c]));
+        registeredCourses = parsed
+          .map(p => {
+            const code = String(p.course_code || p.code || '').trim();
+            if (!code) return null;
+            const meta = catalogMap.get(code.toUpperCase()) || {};
+            return {
+              course_code: code,
+              title: p.course_title || p.title || meta.title || code,
+              credit_hours: meta.credit_hours || 3,
+              lecture_hours: meta.lecture_hours || 3,
+              lab_hours: meta.lab_hours || 0,
+              department: meta.department || 'Computer Science',
+              semester_number: admitSlips[0].semester_number || effectiveSemester,
+              section: 'A'
+            };
+          })
+          .filter(Boolean);
+      }
+    } catch (e) {}
+  }
+
+  // Fallback 2: Courses from latest uploaded results semester
+  if (registeredCourses.length === 0 && Array.isArray(semesterList) && semesterList.length > 0) {
+    const latest = semesterList[semesterList.length - 1];
+    registeredCourses = (latest.courses || []).map(c => ({
+      course_code: c.courseCode,
+      title: c.title || c.courseCode,
+      credit_hours: c.creditHours || 3,
+      lecture_hours: 3,
+      lab_hours: 0,
+      department: 'Computer Science',
+      semester_number: latest.semester_number,
+      section: 'A'
+    }));
+  }
+
+  // Fallback 3: Timetable uploaded for student's program
+  if (registeredCourses.length === 0) {
+    try {
+      const [ttRows] = await db.query(`
+        SELECT DISTINCT t.course_code, COALESCE(c.title, t.course_title) as title,
+               COALESCE(c.credit_hours, 3) as credit_hours, COALESCE(c.lecture_hours, 3) as lecture_hours,
+               COALESCE(c.lab_hours, 0) as lab_hours, COALESCE(c.department, 'Computer Science') as department,
+               t.teacher_name, t.section, t.semester_number
+        FROM timetable t
+        LEFT JOIN courses c ON t.course_code = c.code
+        WHERE t.program_code = ?
+        ORDER BY t.semester_number DESC
+      `, [student.program_code]);
+      registeredCourses = ttRows || [];
+    } catch (e) {}
+  }
+
+  return { effectiveSemester, registeredCourses };
+}
+
+/**
  * Get Student Academic History with pre-computed semester & cumulative GPA
  */
 async function getStudentAcademicHistory(studentId) {
@@ -184,52 +310,33 @@ async function getDashboardData(req, res) {
       if (stats.isAtRisk) atRiskCount++;
     }
 
-    // 3. Registered Courses
-    let [registeredCourses] = await db.query(`
-      SELECT e.*, c.title, c.credit_hours, c.lecture_hours, c.lab_hours
-      FROM enrollments e
-      JOIN courses c ON e.course_code = c.code
-      WHERE e.student_id = ? AND e.semester_number = ?
-    `, [studentId, student.current_semester]);
+    // 3. Admit Card / Exam Hall Slip Status + Effective Semester & Active Courses
+    const admitSlips = await findBestExamHallSlips(student);
+    const { effectiveSemester, registeredCourses } = await resolveEffectiveSemesterAndCourses(student, semesterList, admitSlips);
 
-    if (!registeredCourses || registeredCourses.length === 0) {
-      const [anyEnrollments] = await db.query(`
-        SELECT e.*, c.title, c.credit_hours, c.lecture_hours, c.lab_hours
-        FROM enrollments e
-        JOIN courses c ON e.course_code = c.code
-        WHERE e.student_id = ?
-        ORDER BY e.semester_number DESC
-      `, [studentId]);
-      registeredCourses = anyEnrollments || [];
-    }
-
-    // 4. Timetable for Today & Total Program Timetable Check
+    // 4. Timetable for Today & Total Program Timetable Check (matches effectiveSemester or latest program timetable)
     const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     const currentDay = days[new Date().getDay()];
 
-    const [todayClasses] = await db.query(`
+    let [allProgramTimetable] = await db.query(`
       SELECT * FROM timetable
-      WHERE program_code = ? AND semester_number = ? AND day_of_week = ?
-      ORDER BY start_time ASC
-    `, [student.program_code, student.current_semester, currentDay]);
-
-    const [[timetableCountRow]] = await db.query(`
-      SELECT COUNT(*) as c FROM timetable
       WHERE program_code = ? AND semester_number = ?
-    `, [student.program_code, student.current_semester]);
-    const hasUploadedTimetable = (timetableCountRow?.c || 0) > 0;
-
-    // 5. Admit Card / Exam Hall Slip Status
-    const [admitSlips] = await db.query(`
-      SELECT semester_number FROM exam_hall_slips
-      WHERE student_id = ? OR UPPER(TRIM(registration_no)) = ?
-      ORDER BY semester_number DESC LIMIT 1
-    `, [studentId, student.registration_no]);
+      ORDER BY start_time ASC
+    `, [student.program_code, effectiveSemester]);
+    if (!allProgramTimetable || allProgramTimetable.length === 0) {
+      [allProgramTimetable] = await db.query(`
+        SELECT * FROM timetable
+        WHERE program_code = ?
+        ORDER BY semester_number DESC, start_time ASC
+      `, [student.program_code]);
+    }
+    const todayClasses = (allProgramTimetable || []).filter(t => t.day_of_week === currentDay);
+    const hasUploadedTimetable = (allProgramTimetable || []).length > 0;
 
     const [[examSchedCountRow]] = await db.query(`
       SELECT COUNT(*) as c FROM exam_schedule
-      WHERE program_code = ? AND semester_number = ?
-    `, [student.program_code, student.current_semester]);
+      WHERE program_code = ? AND (semester_number = ? OR semester_number = ?)
+    `, [student.program_code, effectiveSemester, student.current_semester]);
     const hasExamSlip = admitSlips.length > 0 || (examSchedCountRow?.c || 0) > 0;
 
     // 6. Degree Audit calculations
@@ -244,7 +351,8 @@ async function getDashboardData(req, res) {
       success: true,
       student: {
         ...student,
-        current_class: `${student.program_code} - Semester ${student.current_semester}`,
+        current_semester: effectiveSemester,
+        current_class: `${student.program_code} - Semester ${effectiveSemester}`,
         cgpa: overallStats.cgpa,
         earned_ch: earnedCH,
         overall_percentage: overallStats.overallPercentage
@@ -271,7 +379,7 @@ async function getDashboardData(req, res) {
             title: 'Registered Courses',
             countText: registeredCourses.length > 0 ? `${registeredCourses.length} Courses` : 'Not Uploaded',
             subText: registeredCourses.length > 0
-              ? `Semester ${student.current_semester} Registered Load`
+              ? `Semester ${registeredCourses[0]?.semester_number || effectiveSemester} Registered Load`
               : 'No course registrations uploaded by Admin yet',
             icon: 'book-open'
           },
@@ -279,7 +387,7 @@ async function getDashboardData(req, res) {
             title: 'My Timetable',
             countText: hasUploadedTimetable ? `${todayClasses.length} Classes Today` : 'Not Uploaded',
             subText: hasUploadedTimetable
-              ? (todayClasses.length > 0 ? `Next: ${todayClasses[0].course_code} at ${todayClasses[0].start_time.slice(0, 5)}` : 'No classes scheduled today')
+              ? (todayClasses.length > 0 ? `Next: ${todayClasses[0].course_code} at ${String(todayClasses[0].start_time || '').slice(0, 5)}` : 'No classes scheduled today')
               : 'Timetable not uploaded by Admin yet',
             icon: 'calendar'
           },
@@ -591,28 +699,16 @@ async function getRegisteredCourses(req, res) {
     if (!student) {
       return res.status(401).json({ success: false, error: 'Unauthorized: Student session not found' });
     }
-    let [courses] = await db.query(`
-      SELECT e.*, c.title, c.credit_hours, c.lecture_hours, c.lab_hours, c.department, c.prerequisite
-      FROM enrollments e
-      JOIN courses c ON e.course_code = c.code
-      WHERE e.student_id = ? AND e.semester_number = ?
-    `, [student.id, student.current_semester]);
-
-    if (!courses || courses.length === 0) {
-      const [anyEnrollments] = await db.query(`
-        SELECT e.*, c.title, c.credit_hours, c.lecture_hours, c.lab_hours, c.department, c.prerequisite
-        FROM enrollments e
-        JOIN courses c ON e.course_code = c.code
-        WHERE e.student_id = ?
-        ORDER BY e.semester_number DESC
-      `, [student.id]);
-      courses = anyEnrollments || [];
-    }
+    const [{ semesterList }, admitSlips] = await Promise.all([
+      getStudentAcademicHistory(student.id),
+      findBestExamHallSlips(student)
+    ]);
+    const { effectiveSemester, registeredCourses } = await resolveEffectiveSemesterAndCourses(student, semesterList, admitSlips);
 
     return res.json({
       success: true,
-      currentSemester: student.current_semester,
-      courses
+      currentSemester: registeredCourses[0]?.semester_number || effectiveSemester,
+      courses: registeredCourses
     });
   } catch (err) {
     console.error('[Student Portal] Error fetching registered courses:', err);
@@ -630,7 +726,13 @@ async function getMyTimetable(req, res) {
       return res.status(401).json({ success: false, error: 'Unauthorized: Student session not found' });
     }
 
-    const [timetable] = await db.query(`
+    const [{ semesterList }, admitSlips] = await Promise.all([
+      getStudentAcademicHistory(student.id),
+      findBestExamHallSlips(student)
+    ]);
+    const { effectiveSemester } = await resolveEffectiveSemesterAndCourses(student, semesterList, admitSlips);
+
+    let [timetable] = await db.query(`
       SELECT * FROM timetable
       WHERE program_code = ? AND semester_number = ?
       ORDER BY 
@@ -643,7 +745,24 @@ async function getMyTimetable(req, res) {
           WHEN 'Saturday' THEN 6
           ELSE 7
         END, start_time ASC
-    `, [student.program_code, student.current_semester]);
+    `, [student.program_code, effectiveSemester]);
+
+    if (!timetable || timetable.length === 0) {
+      [timetable] = await db.query(`
+        SELECT * FROM timetable
+        WHERE program_code = ?
+        ORDER BY semester_number DESC,
+          CASE day_of_week
+            WHEN 'Monday' THEN 1
+            WHEN 'Tuesday' THEN 2
+            WHEN 'Wednesday' THEN 3
+            WHEN 'Thursday' THEN 4
+            WHEN 'Friday' THEN 5
+            WHEN 'Saturday' THEN 6
+            ELSE 7
+          END, start_time ASC
+      `, [student.program_code]);
+    }
 
     const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     const currentDay = days[new Date().getDay()];
@@ -741,6 +860,12 @@ async function getPersonalDetails(req, res) {
     }
 
     const s = rows[0];
+    const [{ semesterList }, admitSlips] = await Promise.all([
+      getStudentAcademicHistory(studentId),
+      findBestExamHallSlips(s)
+    ]);
+    const { effectiveSemester } = await resolveEffectiveSemesterAndCourses(s, semesterList, admitSlips);
+
     return res.json({
       success: true,
       profile: {
@@ -755,7 +880,7 @@ async function getPersonalDetails(req, res) {
         faculty: s.faculty,
         department: s.department,
         batch: s.batch,
-        current_semester: s.current_semester,
+        current_semester: effectiveSemester,
         status: s.status,
         dob: s.dob ? new Date(s.dob).toISOString().split('T')[0] : 'N/A',
         address: s.address || 'N/A'
@@ -777,12 +902,7 @@ async function getAdmitCard(req, res) {
       return res.status(401).json({ success: false, error: 'Unauthorized: Student session not found' });
     }
 
-    // Check if official exam hall slip exists in exam_hall_slips table
-    const [slips] = await db.query(`
-      SELECT * FROM exam_hall_slips
-      WHERE student_id = ? OR UPPER(TRIM(registration_no)) = ? OR UPPER(TRIM(student_name)) = ?
-      ORDER BY semester_number DESC LIMIT 1
-    `, [student.id, student.registration_no, student.name.toUpperCase().trim()]);
+    const slips = await findBestExamHallSlips(student);
 
     if (slips.length > 0) {
       const slip = slips[0];
@@ -791,9 +911,10 @@ async function getAdmitCard(req, res) {
         parsedSchedule = typeof slip.schedule_json === 'string' ? JSON.parse(slip.schedule_json) : (slip.schedule_json || []);
       } catch (e) { }
 
+      const venue = slip.exam_venue || 'Sheikhupura Campus - Examination Hall';
       return res.json({
         success: true,
-        issued: true,
+        issued: parsedSchedule.length > 0,
         student: {
           ...student,
           name: slip.student_name || student.name,
@@ -802,14 +923,16 @@ async function getAdmitCard(req, res) {
           current_semester: slip.semester_number || student.current_semester
         },
         examSchedule: parsedSchedule.map(p => ({
-          course_code: p.course_code || p.code,
-          course_title: p.course_title || p.title,
-          exam_date: p.date,
-          day_of_week: p.day,
-          start_time: p.time,
+          course_code: p.course_code || p.code || '',
+          course_title: p.course_title || p.title || '',
+          exam_date: p.date || p.exam_date || 'TBA',
+          day_of_week: p.day || p.day_of_week || '',
+          start_time: p.time || p.start_time || 'TBA',
+          end_time: p.end_time || '',
+          room: p.room || venue,
           invigilator: p.invigilator || 'Assigned'
         })),
-        examCenter: slip.exam_venue || 'Sheikhupura Campus - Examination Hall'
+        examCenter: venue
       });
     }
 
@@ -844,22 +967,31 @@ async function downloadAdmitCardPDF(req, res) {
       return res.status(401).send('Unauthorized');
     }
 
-    const [slips] = await db.query(`
-      SELECT * FROM exam_hall_slips
-      WHERE student_id = ? OR UPPER(TRIM(registration_no)) = ? OR UPPER(TRIM(student_name)) = ?
-      ORDER BY semester_number DESC LIMIT 1
-    `, [student.id, student.registration_no, student.name.toUpperCase().trim()]);
+    const slips = await findBestExamHallSlips(student);
 
     let schedule = [];
+    let enrichedStudent = { ...student };
     if (slips.length > 0) {
+      const slip = slips[0];
+      const venue = slip.exam_venue || 'Sheikhupura Campus - Examination Hall';
+      enrichedStudent = {
+        ...student,
+        name: slip.student_name || student.name,
+        father_name: slip.father_name || student.father_name,
+        roll_number: slip.roll_number || student.registration_no,
+        current_semester: slip.semester_number || student.current_semester,
+        examCenter: venue
+      };
       try {
-        const parsed = typeof slips[0].schedule_json === 'string' ? JSON.parse(slips[0].schedule_json) : (slips[0].schedule_json || []);
+        const parsed = typeof slip.schedule_json === 'string' ? JSON.parse(slip.schedule_json) : (slip.schedule_json || []);
         schedule = parsed.map(p => ({
-          course_code: p.course_code || p.code,
-          course_title: p.course_title || p.title,
-          exam_date: p.date,
-          day_of_week: p.day,
-          start_time: p.time
+          course_code: p.course_code || p.code || '',
+          course_title: p.course_title || p.title || '',
+          exam_date: p.date || p.exam_date || 'TBA',
+          day_of_week: p.day || p.day_of_week || '',
+          start_time: p.time || p.start_time || 'TBA',
+          end_time: p.end_time || '',
+          room: p.room || venue
         }));
       } catch (e) { }
     }
@@ -875,7 +1007,7 @@ async function downloadAdmitCardPDF(req, res) {
       schedule = dbSched;
     }
 
-    const pdfBuffer = await pdfService.generateAdmitCardPDF(student, [], schedule);
+    const pdfBuffer = await pdfService.generateAdmitCardPDF(enrichedStudent, [], schedule);
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="Admit_Card_${student.registration_no}.pdf"`);
@@ -883,6 +1015,54 @@ async function downloadAdmitCardPDF(req, res) {
   } catch (err) {
     console.error('[Student Portal] Error generating admit card PDF:', err);
     return res.status(500).send('Error generating admit card PDF.');
+  }
+}
+
+/**
+ * 9. Academic Calendar (Only reflects official calendar/dates uploaded from Admin Portal)
+ */
+async function getAcademicCalendar(req, res) {
+  try {
+    const student = await resolveStudent(req);
+    if (!student) {
+      return res.status(401).json({ success: false, error: 'Unauthorized: Student session not found' });
+    }
+
+    const [calUploads] = await db.query(`
+      SELECT original_filename, instruction, extracted_json
+      FROM uploads
+      WHERE status = 'confirmed'
+        AND (LOWER(original_filename) LIKE '%calendar%'
+          OR LOWER(COALESCE(instruction, '')) LIKE '%calendar%'
+          OR LOWER(original_filename) LIKE '%date_sheet%'
+          OR LOWER(original_filename) LIKE '%datesheet%'
+          OR LOWER(COALESCE(instruction, '')) LIKE '%academic dates%')
+      ORDER BY id DESC
+      LIMIT 1
+    `);
+
+    if (calUploads && calUploads.length > 0) {
+      let parsed = {};
+      try { parsed = JSON.parse(calUploads[0].extracted_json || '{}'); } catch (e) {}
+      const events = Array.isArray(parsed.records) ? parsed.records : [];
+      return res.json({
+        success: true,
+        hasCalendar: events.length > 0 || Boolean(parsed.rawTextPreview),
+        sourceTitle: calUploads[0].instruction || calUploads[0].original_filename,
+        columns: parsed.columns || null,
+        events,
+        rawText: parsed.rawTextPreview || ''
+      });
+    }
+
+    return res.json({
+      success: true,
+      hasCalendar: false,
+      events: []
+    });
+  } catch (err) {
+    console.error('[Student Portal] Error fetching academic calendar:', err);
+    return res.status(500).json({ success: false, error: 'Failed to retrieve academic calendar.' });
   }
 }
 
@@ -898,6 +1078,7 @@ module.exports = {
   getDegreeAudit,
   getPersonalDetails,
   getAdmitCard,
-  downloadAdmitCardPDF
+  downloadAdmitCardPDF,
+  getAcademicCalendar
 };
 

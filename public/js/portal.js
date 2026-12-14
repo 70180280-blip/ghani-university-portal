@@ -1151,13 +1151,16 @@ async function loadTimetableView(container) {
 
     data.weeklySchedule.forEach(slot => {
       const isToday = slot.day_of_week === data.currentDay;
+      const startLabel = slot.start_time ? String(slot.start_time).slice(0, 5) : '';
+      const endLabel = slot.end_time ? String(slot.end_time).slice(0, 5) : '';
+      const timeRange = startLabel && endLabel ? `${startLabel} - ${endLabel}` : (startLabel || slot.time_slot || 'TBA');
       html += `
         <tr class="${isToday ? 'bg-sky-500/10 font-medium' : 'hover:bg-slate-700/20'}">
-          <td class="py-2.5 px-3 font-bold ${isToday ? 'text-[#C89028]' : 'text-slate-200'}">${slot.day_of_week}</td>
-          <td class="py-2.5 px-3 text-slate-300">${slot.start_time.slice(0, 5)} - ${slot.end_time.slice(0, 5)}</td>
-          <td class="py-2.5 px-3 font-semibold text-slate-200">${slot.course_code} - ${slot.course_title}</td>
-          <td class="py-2.5 px-3 text-slate-400">${slot.teacher_name}</td>
-          <td class="py-2.5 px-3 text-amber-300">${slot.room}</td>
+          <td class="py-2.5 px-3 font-bold ${isToday ? 'text-[#C89028]' : 'text-slate-200'}">${escapeHtml(slot.day_of_week || '')}</td>
+          <td class="py-2.5 px-3 text-slate-300">${escapeHtml(timeRange)}</td>
+          <td class="py-2.5 px-3 font-semibold text-slate-200">${escapeHtml(slot.course_code || '')} - ${escapeHtml(slot.course_title || '')}</td>
+          <td class="py-2.5 px-3 text-slate-400">${escapeHtml(slot.teacher_name || 'Faculty')}</td>
+          <td class="py-2.5 px-3 text-amber-300">${escapeHtml(slot.room || 'TBA')}</td>
         </tr>
       `;
     });
@@ -1335,48 +1338,57 @@ async function loadAdmitCardView(container) {
           </a>
         </div>
 
-        <div class="p-8 rounded-xl bg-white text-slate-900 shadow-xl border border-slate-300 font-sans printable-document">
-          <div class="text-center border-b-2 border-slate-900 pb-3">
+        <div class="p-6 sm:p-8 rounded-xl bg-white text-slate-900 shadow-xl border border-slate-300 font-sans printable-document">
+          <div class="text-center border-b-2 border-[#003050] pb-3">
             <h2 class="text-xl font-black text-[#003050] uppercase">Ghani University</h2>
-            <p class="text-xs font-bold text-[#C89028]">CONTROLLER OF EXAMINATIONS - ROLL NUMBER SLIP</p>
-            <p class="text-[10px] text-slate-600">Sheikhupura Campus</p>
+            <p class="text-xs font-bold text-[#B88010] tracking-wide">CONTROLLER OF EXAMINATIONS - OFFICIAL EXAM HALL SLIP</p>
+            <p class="text-[11px] text-slate-600 mt-0.5">${escapeHtml(data.examCenter || 'Sheikhupura Campus - Examination Hall')}</p>
           </div>
 
-          <div class="flex justify-between items-start my-4 p-4 bg-slate-50 border border-slate-200 rounded text-xs">
-            <div class="space-y-1">
-              <p><strong class="text-[#003050]">Candidate:</strong> ${data.student.name.toUpperCase()}</p>
-              <p><strong class="text-[#003050]">Father's Name:</strong> ${data.student.father_name.toUpperCase()}</p>
-              <p><strong class="text-[#003050]">Registration No:</strong> ${data.student.registration_no}</p>
-              <p><strong class="text-[#003050]">Program:</strong> ${data.student.program_code} (${data.student.batch})</p>
+          <div class="flex flex-wrap sm:flex-nowrap justify-between items-start gap-4 my-4 p-4 bg-slate-50 border border-slate-200 rounded-lg text-xs">
+            <div class="space-y-1.5">
+              <p><strong class="text-[#003050]">Candidate:</strong> ${escapeHtml(String(data.student.name || '').toUpperCase())}</p>
+              <p><strong class="text-[#003050]">Father's Name:</strong> ${escapeHtml(String(data.student.father_name || '').toUpperCase())}</p>
+              <p><strong class="text-[#003050]">Registration No:</strong> <span class="font-mono font-bold">${escapeHtml(data.student.registration_no || '')}</span>${data.student.roll_number && String(data.student.roll_number) !== String(data.student.registration_no) ? ` &nbsp;|&nbsp; <strong class="text-[#003050]">Roll No:</strong> <span class="font-mono font-bold">${escapeHtml(data.student.roll_number)}</span>` : ''}</p>
+              <p><strong class="text-[#003050]">Program:</strong> ${escapeHtml(data.student.program_code || 'BSCS')} (Batch ${escapeHtml(String(data.student.batch || ''))}) &nbsp;|&nbsp; <strong class="text-[#003050]">Semester:</strong> ${escapeHtml(String(data.student.current_semester || 1))}</p>
+              <p><strong class="text-[#003050]">Exam Venue:</strong> ${escapeHtml(data.examCenter || 'Sheikhupura Campus - Examination Hall')}</p>
             </div>
-            <div class="w-24 h-28 border-2 border-dashed border-slate-400 bg-slate-100 flex flex-col items-center justify-center text-[10px] text-slate-500 text-center p-1">
+            <div class="w-24 h-28 border-2 border-dashed border-slate-400 bg-slate-100 flex flex-col items-center justify-center text-[10px] text-slate-500 text-center p-1 shrink-0">
               <span>PHOTO</span>
               <span>(Passport Photo)</span>
             </div>
           </div>
 
-          <div class="mt-4 border border-slate-300 rounded overflow-hidden">
+          <div class="mt-4 border border-slate-300 rounded-lg overflow-x-auto">
             <table class="w-full text-left text-xs">
-              <thead class="bg-slate-800 text-white font-bold">
+              <thead class="bg-[#003050] text-white font-bold">
                 <tr>
-                  <th class="py-2 px-3">Course Code</th>
-                  <th class="py-2 px-3">Course Title</th>
-                  <th class="py-2 px-3">Date</th>
-                  <th class="py-2 px-3">Time</th>
-                  <th class="py-2 px-3">Room</th>
+                  <th class="py-2.5 px-3">Code</th>
+                  <th class="py-2.5 px-3">Course Title</th>
+                  <th class="py-2.5 px-3">Date</th>
+                  <th class="py-2.5 px-3">Day</th>
+                  <th class="py-2.5 px-3">Time</th>
+                  <th class="py-2.5 px-3">Room / Venue</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-200">
       `;
 
       (data.examSchedule || []).forEach(item => {
+        const startRaw = item.start_time ? String(item.start_time).trim() : '';
+        const endRaw = item.end_time ? String(item.end_time).trim() : '';
+        const timeDisplay = endRaw
+          ? `${startRaw.slice(0, 5)} - ${endRaw.slice(0, 5)}`
+          : (startRaw || 'TBA');
+        const roomDisplay = item.room || data.examCenter || 'Examination Hall';
         html += `
-          <tr>
-            <td class="py-2 px-3 font-bold">${item.course_code}</td>
-            <td class="py-2 px-3">${item.course_title}</td>
-            <td class="py-2 px-3">${item.exam_date}</td>
-            <td class="py-2 px-3">${item.start_time.slice(0, 5)} - ${item.end_time.slice(0, 5)}</td>
-            <td class="py-2 px-3 font-semibold text-[#003050]">${item.room}</td>
+          <tr class="hover:bg-slate-50">
+            <td class="py-2 px-3 font-bold text-[#003050] font-mono">${escapeHtml(item.course_code || '')}</td>
+            <td class="py-2 px-3">${escapeHtml(item.course_title || '')}</td>
+            <td class="py-2 px-3 whitespace-nowrap">${escapeHtml(String(item.exam_date || 'TBA'))}</td>
+            <td class="py-2 px-3">${escapeHtml(item.day_of_week || '—')}</td>
+            <td class="py-2 px-3 whitespace-nowrap">${escapeHtml(timeDisplay)}</td>
+            <td class="py-2 px-3 font-semibold text-[#003050]">${escapeHtml(roomDisplay)}</td>
           </tr>
         `;
       });
@@ -1384,17 +1396,63 @@ async function loadAdmitCardView(container) {
       html += `</tbody></table></div></div></div>`;
     container.innerHTML = html;
   } catch (err) {
-    container.innerHTML = `<div class="p-6 text-red-400 text-xs">Failed to load admit card: ${err.message}</div>`;
+    container.innerHTML = `<div class="p-6 text-red-400 text-xs">Failed to load admit card: ${escapeHtml(err.message)}</div>`;
   }
 }
 
-function loadAcademicCalendarView(container) {
-  container.innerHTML = `
-    <div class="p-8 text-center text-slate-400 space-y-2">
-      <p class="text-sm font-semibold text-slate-200">No Academic Calendar Uploaded Yet</p>
-      <p class="text-xs">Official academic dates will only appear here when uploaded from the Administrator Portal.</p>
-    </div>
-  `;
+async function loadAcademicCalendarView(container) {
+  try {
+    const res = await fetch('/api/student/academic-calendar');
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'Failed to load calendar');
+
+    if (!data.hasCalendar || (!data.events?.length && !data.rawText)) {
+      container.innerHTML = `
+        <div class="p-8 text-center text-slate-400 space-y-2">
+          <p class="text-sm font-semibold text-slate-200">No Academic Calendar Uploaded Yet</p>
+          <p class="text-xs">Official academic dates will only appear here when uploaded from the Administrator Portal.</p>
+        </div>
+      `;
+      return;
+    }
+
+    if (data.events && data.events.length > 0) {
+      const cols = data.columns && data.columns.length
+        ? data.columns
+        : Object.keys(data.events[0]).filter(k => !['flags', 'needsReview', 'hasErrors', 'student_id', '_row_index', 'confidence'].includes(k))
+            .map(k => ({ key: k, label: k.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) }));
+      container.innerHTML = `
+        <div class="space-y-4">
+          <div class="p-3 rounded-xl bg-slate-800/60 border border-slate-700 text-xs text-slate-300 flex justify-between items-center">
+            <span class="font-bold text-[#C89028]">Official Uploaded Schedule: ${escapeHtml(data.sourceTitle || 'Academic Calendar')}</span>
+            <span>${data.events.length} item(s)</span>
+          </div>
+          <div class="rounded-xl border border-slate-700 overflow-x-auto bg-slate-800/40">
+            <table class="w-full text-left text-xs text-slate-300">
+              <thead class="bg-slate-900 text-slate-400 font-bold border-b border-slate-700">
+                <tr>${cols.map(c => `<th class="py-2.5 px-3">${escapeHtml(c.label)}</th>`).join('')}</tr>
+              </thead>
+              <tbody class="divide-y divide-slate-700/60">
+                ${data.events.map(ev => `<tr class="hover:bg-slate-800/40">${cols.map(c => `<td class="py-2 px-3">${escapeHtml(String(ev[c.key] ?? ''))}</td>`).join('')}</tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = `
+      <div class="space-y-3">
+        <div class="p-3 rounded-xl bg-slate-800/60 border border-slate-700 text-xs font-bold text-[#C89028]">
+          ${escapeHtml(data.sourceTitle || 'Uploaded Academic Notice / Calendar')}
+        </div>
+        <pre class="p-4 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono text-slate-200 whitespace-pre-wrap max-h-96 overflow-y-auto">${escapeHtml(data.rawText || '')}</pre>
+      </div>
+    `;
+  } catch (err) {
+    container.innerHTML = `<div class="p-6 text-red-400 text-xs">Failed to load academic calendar: ${escapeHtml(err.message)}</div>`;
+  }
 }
 
 async function loadAiInsightsView(container) {

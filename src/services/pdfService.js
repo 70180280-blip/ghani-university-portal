@@ -284,16 +284,19 @@ function generateAdmitCardPDF(student, registeredCourses = [], examSchedule = []
     doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#003050');
     doc.text('CANDIDATE NAME:', 46, infoY + 10);
     doc.text("FATHER'S NAME:", 46, infoY + 26);
-    doc.text('REGISTRATION NO:', 46, infoY + 42);
+    doc.text('REGISTRATION / ROLL:', 46, infoY + 42);
     doc.text('PROGRAM & BATCH:', 46, infoY + 58);
     doc.text('EXAMINATION CENTER:', 46, infoY + 74);
 
     doc.font('Helvetica').fillColor('#003050');
-    doc.text(student.name.toUpperCase(), 155, infoY + 10);
-    doc.text(student.father_name.toUpperCase(), 155, infoY + 26);
-    doc.text(student.registration_no, 155, infoY + 42);
-    doc.text(`${student.program_code} - ${student.batch}`, 155, infoY + 58);
-    doc.text('Ghani University Main Academic Block, Sheikhupura Campus', 155, infoY + 74);
+    doc.text(String(student.name || '').toUpperCase(), 155, infoY + 10);
+    doc.text(String(student.father_name || '').toUpperCase(), 155, infoY + 26);
+    const idLabel = student.roll_number && String(student.roll_number) !== String(student.registration_no)
+      ? `${student.registration_no}  |  Roll No: ${student.roll_number}`
+      : String(student.registration_no || '');
+    doc.text(idLabel, 155, infoY + 42);
+    doc.text(`${student.program_code || 'BSCS'} - ${student.batch || ''} (Sem ${student.current_semester || 1})`, 155, infoY + 58);
+    doc.text(student.examCenter || 'Ghani University Main Academic Block, Sheikhupura Campus', 155, infoY + 74);
 
     // Examination Dates Table
     let currentY = 228;
