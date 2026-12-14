@@ -1026,6 +1026,19 @@ async function loadTranscriptView(container) {
   }
 }
 
+window.filterStudentRegisteredCourses = function(semVal) {
+  document.querySelectorAll('.reg-course-card').forEach(el => {
+    const cSem = el.getAttribute('data-course-sem');
+    el.style.display = (!semVal || semVal === 'all' || cSem === String(semVal)) ? '' : 'none';
+  });
+  document.querySelectorAll('.reg-sem-filter-btn').forEach(btn => {
+    const active = btn.getAttribute('data-sem-btn') === String(semVal);
+    btn.className = active
+      ? 'reg-sem-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-[#0B4A78] text-white border border-[#C89028]/60 shadow transition'
+      : 'reg-sem-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700 hover:border-slate-500 transition';
+  });
+};
+
 async function loadRegisteredCoursesView(container) {
   try {
     const res = await fetch('/api/student/registered-courses');
@@ -1038,14 +1051,17 @@ async function loadRegisteredCoursesView(container) {
           <div class="inline-flex p-3 rounded-full bg-sky-500/10 text-[#C89028] mb-1">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
           </div>
-          <p class="text-sm font-semibold text-slate-200">No active course registrations found for Semester ${data.currentSemester || 1}.</p>
-          <p class="text-xs text-slate-400">Course enrollment is managed by the Academic Registrar. Contact department office for enrollment slip.</p>
+          <p class="text-sm font-semibold text-slate-200">No active or graded courses uploaded yet.</p>
+          <p class="text-xs text-slate-400">Once Administration uploads your semester marks/GPA or exam hall slip, all your courses automatically appear here.</p>
         </div>
       `;
       return;
     }
 
     const totalCH = data.courses.reduce((sum, c) => sum + (Number(c.credit_hours) || 3), 0);
+    const semesters = Array.isArray(data.semesters) && data.semesters.length
+      ? data.semesters
+      : Array.from(new Set(data.courses.map(c => Number(c.semester_number) || 1))).sort((a, b) => b - a);
 
     let html = `
       <div class="space-y-4">
@@ -1053,9 +1069,9 @@ async function loadRegisteredCoursesView(container) {
           <div>
             <h4 class="text-sm font-bold text-white flex items-center gap-2">
               <svg class="w-4 h-4 text-[#C89028]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-              <span>Current Registered Load (Semester ${data.currentSemester || 1})</span>
+              <span>Registered &amp; Completed Courses (${data.courses.length} Courses • Current Sem ${data.currentSemester || 1})</span>
             </h4>
-            <p class="text-xs text-slate-400 mt-0.5">Officially enrolled academic subjects for ongoing term</p>
+            <p class="text-xs text-slate-400 mt-0.5">Synced automatically from your uploaded GPA Results, Academic Curriculum &amp; Exam Hall Slips</p>
           </div>
           <div class="flex items-center gap-2">
             <span class="px-3 py-1 bg-sky-500/20 text-[#C89028] font-bold text-xs rounded-lg border border-sky-500/30">
@@ -1067,6 +1083,16 @@ async function loadRegisteredCoursesView(container) {
           </div>
         </div>
 
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" data-sem-btn="all" onclick="window.filterStudentRegisteredCourses('all')" class="reg-sem-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-[#0B4A78] text-white border border-[#C89028]/60 shadow transition">
+            All Semesters (${data.courses.length})
+          </button>
+          ${semesters.map(sem => {
+            const cnt = data.courses.filter(c => (Number(c.semester_number) || 1) === sem).length;
+            return `<button type="button" data-sem-btn="${sem}" onclick="window.filterStudentRegisteredCourses(${sem})" class="reg-sem-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700 hover:border-slate-500 transition">Sem ${sem} (${cnt})</button>`;
+          }).join('')}
+        </div>
+
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
     `;
 
@@ -1074,30 +1100,49 @@ async function loadRegisteredCoursesView(container) {
       const code = c.course_code || c.code || 'COURSE';
       const title = c.title || 'Subject Title';
       const ch = c.credit_hours || 3;
+      const semNo = c.semester_number || 1;
       const teacher = c.teacher_name || 'Department Faculty';
-      const sec = c.section || 'A';
       const dept = c.department || 'Department of Computer Science';
       const lec = c.lecture_hours || 3;
       const lab = c.lab_hours || 0;
+      const hasGrade = c.grade && c.grade !== 'In Progress';
+      const marksLabel = (c.marks_obtained !== undefined && c.marks_obtained !== null)
+        ? `${c.marks_obtained}/${c.total_marks || 100}`
+        : '';
 
       html += `
-        <div class="p-4 rounded-xl bg-slate-800/50 border border-slate-700 hover:border-sky-500/60 transition space-y-3">
-          <div class="flex justify-between items-start">
-            <span class="px-2.5 py-1 text-xs font-bold font-mono bg-sky-500/20 text-[#C89028] rounded-lg border border-sky-500/30">${escapeHtml(code)}</span>
-            <span class="px-2 py-0.5 text-xs font-semibold bg-slate-700 text-slate-200 rounded">${ch} CH</span>
+        <div class="reg-course-card p-4 rounded-xl bg-slate-800/50 border border-slate-700 hover:border-sky-500/60 transition space-y-3" data-course-sem="${semNo}">
+          <div class="flex justify-between items-start gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="px-2.5 py-1 text-xs font-bold font-mono bg-sky-500/20 text-[#C89028] rounded-lg border border-sky-500/30">${escapeHtml(code)}</span>
+              <span class="px-2 py-0.5 text-[11px] font-bold bg-slate-700/80 text-sky-300 rounded">Sem ${semNo}</span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${hasGrade
+                ? `<span class="px-2 py-0.5 text-xs font-bold bg-emerald-500/20 text-emerald-300 rounded border border-emerald-500/30">Grade ${escapeHtml(c.grade)}</span>`
+                : `<span class="px-2 py-0.5 text-[11px] font-bold bg-amber-500/20 text-amber-300 rounded border border-amber-500/30">${escapeHtml(c.source_type || 'Active')}</span>`}
+              <span class="px-2 py-0.5 text-xs font-semibold bg-slate-700 text-slate-200 rounded">${ch} CH</span>
+            </div>
           </div>
           <div>
             <h4 class="font-bold text-white text-sm leading-snug">${escapeHtml(title)}</h4>
             <p class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(dept)}</p>
           </div>
           <div class="pt-2 border-t border-slate-700/60 text-xs text-slate-400 space-y-1">
+            ${hasGrade ? `
+              <div class="flex justify-between">
+                <span>Result / Score:</span>
+                <strong class="text-emerald-300 font-mono">${escapeHtml(marksLabel || '-')} (${c.grade_point !== undefined ? Number(c.grade_point).toFixed(2) + ' GP' : ''})</strong>
+              </div>
+            ` : `
+              <div class="flex justify-between">
+                <span>Status:</span>
+                <strong class="text-amber-300">${escapeHtml(c.source_type || 'Registered')}</strong>
+              </div>
+            `}
             <div class="flex justify-between">
-              <span>Instructor:</span>
+              <span>Instructor / Dept:</span>
               <strong class="text-slate-200">${escapeHtml(teacher)}</strong>
-            </div>
-            <div class="flex justify-between">
-              <span>Section:</span>
-              <strong class="text-slate-200">Section ${escapeHtml(sec)}</strong>
             </div>
             <div class="flex justify-between">
               <span>Schedule Hours:</span>
@@ -1111,7 +1156,7 @@ async function loadRegisteredCoursesView(container) {
     html += `</div></div>`;
     container.innerHTML = html;
   } catch (err) {
-    container.innerHTML = `<div class="p-6 text-red-400 text-xs">Failed to load courses: ${err.message}</div>`;
+    container.innerHTML = `<div class="p-6 text-red-400 text-xs">Failed to load courses: ${escapeHtml(err.message)}</div>`;
   }
 }
 

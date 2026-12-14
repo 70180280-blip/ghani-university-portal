@@ -72,86 +72,105 @@ async function findBestExamHallSlips(student) {
 }
 
 /**
- * Resolve student's effective current semester & active registered courses smoothly from:
- * 1) enrollments table (if populated)
- * 2) official exam_hall_slips papers (e.g. Semester 8 uploaded slips)
- * 3) latest uploaded semester results
- * 4) uploaded timetable courses for student's program/semester
+ * Resolve student's effective current semester & complete registered courses cleanly by combining:
+ * 1) All courses from uploaded GPA / results across every semester (the courses forming the student's GPA)
+ * 2) Official uploaded Exam Hall Slip courses (ongoing/exam semester courses)
+ * 3) Any explicit rows in enrollments or program timetable
  */
 async function resolveEffectiveSemesterAndCourses(student, semesterList = [], admitSlips = []) {
   const maxResultSem = (semesterList || []).reduce((mx, s) => Math.max(mx, Number(s.semester_number) || 0), 0);
   const maxSlipSem = (admitSlips || []).reduce((mx, sl) => Math.max(mx, Number(sl.semester_number) || 0), 0);
   const effectiveSemester = Math.max(Number(student.current_semester) || 1, maxResultSem, maxSlipSem);
 
-  let registeredCourses = [];
+  let catalogMap = new Map();
   try {
-    const [enrolled] = await db.query(`
-      SELECT e.*, c.title, c.credit_hours, c.lecture_hours, c.lab_hours, c.department, c.prerequisite
+    const [catalog] = await db.query('SELECT code, title, credit_hours, lecture_hours, lab_hours, department FROM courses');
+    catalogMap = new Map((catalog || []).map(c => [String(c.code || '').toUpperCase().trim(), c]));
+  } catch (e) {}
+
+  const merged = new Map();
+  const upsertCourse = (semNum, rawCode, entry) => {
+    const code = String(rawCode || '').trim();
+    if (!code) return;
+    const sem = Number(semNum) || 1;
+    const key = `${sem}:::${code.toUpperCase()}`;
+    const meta = catalogMap.get(code.toUpperCase()) || {};
+    const prev = merged.get(key) || {};
+    merged.set(key, {
+      course_code: code,
+      title: entry.title || prev.title || meta.title || code,
+      credit_hours: Number(entry.credit_hours || prev.credit_hours || meta.credit_hours || 3),
+      lecture_hours: Number(entry.lecture_hours || prev.lecture_hours || meta.lecture_hours || 3),
+      lab_hours: Number(entry.lab_hours ?? prev.lab_hours ?? meta.lab_hours ?? 0),
+      department: entry.department || prev.department || meta.department || 'Computer Science',
+      semester_number: sem,
+      section: entry.section || prev.section || 'A',
+      teacher_name: entry.teacher_name || prev.teacher_name || 'Department Faculty',
+      grade: entry.grade || prev.grade || null,
+      grade_point: entry.grade_point !== undefined ? entry.grade_point : prev.grade_point,
+      marks_obtained: entry.marks_obtained !== undefined ? entry.marks_obtained : prev.marks_obtained,
+      total_marks: entry.total_marks !== undefined ? entry.total_marks : prev.total_marks,
+      source_type: prev.source_type || entry.source_type || 'Academic Upload'
+    });
+  };
+
+  // 1. Courses from Uploaded GPA / Results (exact courses forming student's SGPA/CGPA)
+  for (const sem of (semesterList || [])) {
+    for (const c of (sem.courses || [])) {
+      upsertCourse(sem.semester_number, c.courseCode, {
+        title: c.title,
+        credit_hours: c.creditHours,
+        grade: c.grade,
+        grade_point: c.gradePoint,
+        marks_obtained: c.marksObtained,
+        total_marks: c.totalMarks,
+        source_type: 'GPA Result'
+      });
+    }
+  }
+
+  // 2. Courses from Uploaded Exam Hall Slips (current examination semester load)
+  if (Array.isArray(admitSlips) && admitSlips.length > 0) {
+    for (const slip of admitSlips) {
+      try {
+        const parsed = typeof slip.schedule_json === 'string'
+          ? JSON.parse(slip.schedule_json || '[]')
+          : (slip.schedule_json || []);
+        for (const p of (Array.isArray(parsed) ? parsed : [])) {
+          upsertCourse(slip.semester_number || effectiveSemester, p.course_code || p.code, {
+            title: p.course_title || p.title,
+            source_type: 'Exam Hall Slip'
+          });
+        }
+      } catch (e) {}
+    }
+  }
+
+  // 3. Explicit enrollments rows if any exist
+  try {
+    const [anyEnrollments] = await db.query(`
+      SELECT e.*, c.title, c.credit_hours, c.lecture_hours, c.lab_hours, c.department
       FROM enrollments e
       JOIN courses c ON e.course_code = c.code
-      WHERE e.student_id = ? AND e.semester_number = ?
-    `, [student.id, effectiveSemester]);
-    registeredCourses = enrolled || [];
-
-    if (registeredCourses.length === 0) {
-      const [anyEnrollments] = await db.query(`
-        SELECT e.*, c.title, c.credit_hours, c.lecture_hours, c.lab_hours, c.department, c.prerequisite
-        FROM enrollments e
-        JOIN courses c ON e.course_code = c.code
-        WHERE e.student_id = ?
-        ORDER BY e.semester_number DESC
-      `, [student.id]);
-      registeredCourses = anyEnrollments || [];
+      WHERE e.student_id = ?
+      ORDER BY e.semester_number DESC
+    `, [student.id]);
+    for (const en of (anyEnrollments || [])) {
+      upsertCourse(en.semester_number, en.course_code, {
+        title: en.title,
+        credit_hours: en.credit_hours,
+        lecture_hours: en.lecture_hours,
+        lab_hours: en.lab_hours,
+        department: en.department,
+        teacher_name: en.teacher_name,
+        section: en.section,
+        source_type: 'Enrolled'
+      });
     }
   } catch (e) {}
 
-  // Fallback 1: Courses from uploaded Official Exam Hall Slip (current exam semester courses)
-  if (registeredCourses.length === 0 && Array.isArray(admitSlips) && admitSlips.length > 0) {
-    try {
-      const parsed = typeof admitSlips[0].schedule_json === 'string'
-        ? JSON.parse(admitSlips[0].schedule_json || '[]')
-        : (admitSlips[0].schedule_json || []);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        const [catalog] = await db.query('SELECT code, title, credit_hours, lecture_hours, lab_hours, department FROM courses');
-        const catalogMap = new Map((catalog || []).map(c => [String(c.code || '').toUpperCase().trim(), c]));
-        registeredCourses = parsed
-          .map(p => {
-            const code = String(p.course_code || p.code || '').trim();
-            if (!code) return null;
-            const meta = catalogMap.get(code.toUpperCase()) || {};
-            return {
-              course_code: code,
-              title: p.course_title || p.title || meta.title || code,
-              credit_hours: meta.credit_hours || 3,
-              lecture_hours: meta.lecture_hours || 3,
-              lab_hours: meta.lab_hours || 0,
-              department: meta.department || 'Computer Science',
-              semester_number: admitSlips[0].semester_number || effectiveSemester,
-              section: 'A'
-            };
-          })
-          .filter(Boolean);
-      }
-    } catch (e) {}
-  }
-
-  // Fallback 2: Courses from latest uploaded results semester
-  if (registeredCourses.length === 0 && Array.isArray(semesterList) && semesterList.length > 0) {
-    const latest = semesterList[semesterList.length - 1];
-    registeredCourses = (latest.courses || []).map(c => ({
-      course_code: c.courseCode,
-      title: c.title || c.courseCode,
-      credit_hours: c.creditHours || 3,
-      lecture_hours: 3,
-      lab_hours: 0,
-      department: 'Computer Science',
-      semester_number: latest.semester_number,
-      section: 'A'
-    }));
-  }
-
-  // Fallback 3: Timetable uploaded for student's program
-  if (registeredCourses.length === 0) {
+  // 4. Fallback: Timetable courses if nothing else exists yet
+  if (merged.size === 0) {
     try {
       const [ttRows] = await db.query(`
         SELECT DISTINCT t.course_code, COALESCE(c.title, t.course_title) as title,
@@ -163,11 +182,28 @@ async function resolveEffectiveSemesterAndCourses(student, semesterList = [], ad
         WHERE t.program_code = ?
         ORDER BY t.semester_number DESC
       `, [student.program_code]);
-      registeredCourses = ttRows || [];
+      for (const t of (ttRows || [])) {
+        upsertCourse(t.semester_number, t.course_code, {
+          title: t.title,
+          credit_hours: t.credit_hours,
+          lecture_hours: t.lecture_hours,
+          lab_hours: t.lab_hours,
+          department: t.department,
+          teacher_name: t.teacher_name,
+          section: t.section,
+          source_type: 'Timetable'
+        });
+      }
     } catch (e) {}
   }
 
-  return { effectiveSemester, registeredCourses };
+  const registeredCourses = Array.from(merged.values()).sort((a, b) => {
+    if (b.semester_number !== a.semester_number) return b.semester_number - a.semester_number;
+    return String(a.course_code).localeCompare(String(b.course_code));
+  });
+
+  const distinctSemesters = Array.from(new Set(registeredCourses.map(c => c.semester_number))).sort((a, b) => b - a);
+  return { effectiveSemester, registeredCourses, distinctSemesters };
 }
 
 /**
@@ -312,7 +348,7 @@ async function getDashboardData(req, res) {
 
     // 3. Admit Card / Exam Hall Slip Status + Effective Semester & Active Courses
     const admitSlips = await findBestExamHallSlips(student);
-    const { effectiveSemester, registeredCourses } = await resolveEffectiveSemesterAndCourses(student, semesterList, admitSlips);
+    const { effectiveSemester, registeredCourses, distinctSemesters } = await resolveEffectiveSemesterAndCourses(student, semesterList, admitSlips);
 
     // 4. Timetable for Today & Total Program Timetable Check (matches effectiveSemester or latest program timetable)
     const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -379,8 +415,8 @@ async function getDashboardData(req, res) {
             title: 'Registered Courses',
             countText: registeredCourses.length > 0 ? `${registeredCourses.length} Courses` : 'Not Uploaded',
             subText: registeredCourses.length > 0
-              ? `Semester ${registeredCourses[0]?.semester_number || effectiveSemester} Registered Load`
-              : 'No course registrations uploaded by Admin yet',
+              ? `Across ${distinctSemesters.length || 1} Semester(s) (GPA & Current Load)`
+              : 'No course registrations or results uploaded yet',
             icon: 'book-open'
           },
           timetable: {
@@ -703,11 +739,12 @@ async function getRegisteredCourses(req, res) {
       getStudentAcademicHistory(student.id),
       findBestExamHallSlips(student)
     ]);
-    const { effectiveSemester, registeredCourses } = await resolveEffectiveSemesterAndCourses(student, semesterList, admitSlips);
+    const { effectiveSemester, registeredCourses, distinctSemesters } = await resolveEffectiveSemesterAndCourses(student, semesterList, admitSlips);
 
     return res.json({
       success: true,
-      currentSemester: registeredCourses[0]?.semester_number || effectiveSemester,
+      currentSemester: effectiveSemester,
+      semesters: distinctSemesters,
       courses: registeredCourses
     });
   } catch (err) {
