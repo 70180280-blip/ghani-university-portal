@@ -27,6 +27,7 @@ if (typeof global.DOMMatrix === 'undefined') {
 const pdfModule = require('pdf-parse');
 const XLSX = require('xlsx');
 const officeparser = require('officeparser');
+const { parseAttendanceWorkbook } = require('./attendanceParser');
 
 /**
  * Helper to extract all text strings from officeparser AST
@@ -95,9 +96,17 @@ async function parseUploadedFile(filePath, originalName = '', mimeType = '') {
 
       let structured = null;
       try {
-        structured = parseSpreadsheetSmart(filePath, originalName);
+        structured = parseAttendanceWorkbook(workbook, originalName, '');
       } catch (err) {
-        console.warn('[FileParser] Smart spreadsheet parsing notice:', err.message);
+        console.warn('[FileParser] Attendance workbook parser notice:', err.message);
+      }
+
+      if (!structured || !Array.isArray(structured.records) || structured.records.length === 0) {
+        try {
+          structured = parseSpreadsheetSmart(filePath, originalName);
+        } catch (err) {
+          console.warn('[FileParser] Smart spreadsheet parsing notice:', err.message);
+        }
       }
 
       const workbookScan = extractAllSheetsFromWorkbook(filePath, originalName);
@@ -109,6 +118,7 @@ async function parseUploadedFile(filePath, originalName = '', mimeType = '') {
         text: combinedText,
         rawTextPreview: combinedText.slice(0, 50000),
         fileType: 'excel',
+        originalName,
         sheets: sheetSummaries,
         structuredData: structured,
         isScanned: false,
@@ -426,6 +436,7 @@ function parseSpreadsheetSmart(filePath, originalName = '') {
       studentRecord.attendance_held = held;
       studentRecord.attendance_present = pres;
       studentRecord.percentage = held > 0 ? Math.round((pres / held) * 100) : 0;
+      studentRecord.course_code = 'OVERALL';
     }
 
     records.push(studentRecord);

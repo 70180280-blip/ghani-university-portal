@@ -176,8 +176,10 @@ async function uploadFile(req, res) {
       }
 
       // Attendance checks
-      if (r.attendance_present > r.attendance_held) {
-        flags.push(`Impossible value: Present classes (${r.attendance_present}) exceed total held (${r.attendance_held})`);
+      const attHeldVal = Number(r.attendance_held ?? r.total_classes_held);
+      const attPresVal = Number(r.attendance_present ?? r.total_classes_attended);
+      if (!isNaN(attHeldVal) && !isNaN(attPresVal) && attPresVal > attHeldVal) {
+        flags.push(`Impossible value: Present classes (${attPresVal}) exceed total held (${attHeldVal})`);
       }
 
       let finalRegNo = normalizeRegNo(r.registration_no);
@@ -508,14 +510,24 @@ async function confirmUpload(req, res) {
     } else {
       // Pre-ensure missing students and courses for marks/attendance/slips
       const coursesToEnsure = new Map();
-      const defaultCourse = (course || 'CS101').trim().slice(0, 16);
-      if (defaultCourse && type !== 'timetable') coursesToEnsure.set(defaultCourse, { title: defaultCourse, ch: 3 });
+      const defaultCourse = type === 'attendance'
+        ? String(courseCode || parsedExtracted.course_code || 'OVERALL').trim().slice(0, 16)
+        : (course || 'CS101').trim().slice(0, 16);
+      if (defaultCourse && type !== 'timetable') {
+        coursesToEnsure.set(defaultCourse, {
+          title: defaultCourse === 'OVERALL' ? 'Overall Semester Attendance' : defaultCourse,
+          ch: defaultCourse === 'OVERALL' ? 0 : 3
+        });
+      }
 
       const missingStudents = [];
       for (const r of recordsList) {
         const tc = (r.course_code || (type === 'timetable' ? '' : defaultCourse)).trim().slice(0, 16);
         if (tc && !coursesToEnsure.has(tc)) {
-          coursesToEnsure.set(tc, { title: cleanText(r.course_name || r.course_title || tc).slice(0, 128), ch: tc.endsWith('L') ? 1 : 3 });
+          coursesToEnsure.set(tc, {
+            title: tc === 'OVERALL' ? 'Overall Semester Attendance' : cleanText(r.course_name || r.course_title || tc).slice(0, 128),
+            ch: tc === 'OVERALL' ? 0 : (tc.endsWith('L') ? 1 : 3)
+          });
         }
         if (Array.isArray(r.courses)) {
           for (const c of r.courses) {
@@ -675,23 +687,90 @@ async function confirmUpload(req, res) {
           savedCount++;
         } else if (type === 'attendance') {
           if (!studentId) continue;
-          const held = Math.max(1, Math.min(180, Math.round(Number(r.attendance_held) || 28)));
-          const present = Math.max(0, Math.min(held, Math.round(Number(r.attendance_present) || 0)));
-          const baseDate = new Date();
-          // Expand uploaded Held/Present totals into exact daily present/absent entries so percentage & charts match 100%
+          const heldRaw = Number(r.attendance_held ?? r.total_classes_held ?? 0);
+          const pctRaw = Number(r.attendance_percentage ?? r.percentage);
+          const held = Math.max(1, Math.min(360, Math.round(heldRaw || 28)));
+          let presVal = r.attendance_present ?? r.total_classes_attended;
+          if ((presVal === undefined || presVal === null || presVal === '') && !isNaN(pctRaw)) {
+            presVal = Math.round((pctRaw / 100) * held);
+          }
+          const present = Math.max(0, Math.min(held, Math.round(Number(presVal) || 0)));
+
           await db.query('DELETE FROM attendance WHERE student_id = ? AND course_code = ? AND upload_id = ?', [studentId, targetCourse, uploadId]);
-          for (let d = 0; d < held; d++) {
-            const dt = new Date(baseDate.getTime() - d * 86400000);
-            const dateStr = dt.toISOString().split('T')[0];
-            const status = d < present ? 'present' : 'absent';
-            attendanceBulk.push([
-              studentId,
-              targetCourse,
-              dateStr,
-              status,
-              `Imported batch: ${present}/${held} sessions attended`,
-              uploadId
-            ]);
+
+          if (Array.isArray(r.monthly_breakdown) && r.monthly_breakdown.length > 0) {
+            for (const m of r.monthly_breakdown) {
+              const mHeld = Math.max(1, Math.min(60, Math.round(Number(m.held) || Math.max(1, Math.round(held / r.monthly_breakdown.length)))));
+              let mPres = m.present !== null && m.present !== undefined
+                ? Math.round(Number(m.present))
+                : Math.round(((Number(m.percentage) || 0) / 100) * mHeld);
+              mPres = Math.max(0, Math.min(mHeld, mPres));
+              const [yStr, moStr] = String(m.monthKey || '').split('-');
+              const yr = parseInt(yStr, 10) || Number(m.year) || new Date().getFullYear();
+              const mo = parseInt(moStr, 10) || Number(m.monthNum) || (new Date().getMonth() + 1);
+              for (let d = 0; d < mHeld; d++) {
+                const dayNum = Math.min(28, d + 1);
+                const dateStr = `${yr}-${String(mo).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+                const status = d < mPres ? 'present' : 'absent';
+                attendanceBulk.push([
+                  studentId,
+                  targetCourse,
+                  dateStr,
+                  status,
+                  `Imported ${m.month || mo}/${yr}: ${mPres}/${mHeld} (${m.percentage ?? Math.round((mPres / mHeld) * 100)}%)`,
+                  uploadId
+                ]);
+              }
+            }
+          } else if (Array.isArray(r.daily_records) && r.daily_records.length > 0) {
+            const baseDate = new Date();
+            r.daily_records.forEach((dr, idx) => {
+              let dateStr = '';
+              if (/^\d{4}-\d{2}-\d{2}$/.test(String(dr.label || ''))) {
+                dateStr = dr.label;
+              } else {
+                const dt = new Date(baseDate.getTime() - (r.daily_records.length - 1 - idx) * 86400000);
+                dateStr = dt.toISOString().split('T')[0];
+              }
+              attendanceBulk.push([
+                studentId,
+                targetCourse,
+                dateStr,
+                dr.status || 'present',
+                `Daily log (${dr.label || dateStr})`,
+                uploadId
+              ]);
+            });
+          } else if (r.month_key && /^\d{4}-\d{2}$/.test(r.month_key)) {
+            const [yStr, moStr] = r.month_key.split('-');
+            for (let d = 0; d < held; d++) {
+              const dayNum = Math.min(28, d + 1);
+              const dateStr = `${yStr}-${moStr}-${String(dayNum).padStart(2, '0')}`;
+              const status = d < present ? 'present' : 'absent';
+              attendanceBulk.push([
+                studentId,
+                targetCourse,
+                dateStr,
+                status,
+                `Imported ${r.month_key}: ${present}/${held} sessions attended`,
+                uploadId
+              ]);
+            }
+          } else {
+            const baseDate = new Date();
+            for (let d = 0; d < held; d++) {
+              const dt = new Date(baseDate.getTime() - d * 86400000);
+              const dateStr = dt.toISOString().split('T')[0];
+              const status = d < present ? 'present' : 'absent';
+              attendanceBulk.push([
+                studentId,
+                targetCourse,
+                dateStr,
+                status,
+                `Imported batch: ${present}/${held} sessions attended`,
+                uploadId
+              ]);
+            }
           }
           savedCount++;
         } else {

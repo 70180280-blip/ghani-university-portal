@@ -795,6 +795,14 @@ function heuristicDataExtractor(text, instruction, existingStudents = [], course
     }
   }
 
+  // 0c. Universal Attendance text / PDF parser check before heuristic fallback
+  if (lowerInst.includes('attendance') || lowerText.includes('attendance') || lowerText.includes('hazri')) {
+    const attRes = detectStructuredFromText(text, (typeof fileInput === 'object' ? fileInput.originalName : '') || '', instruction);
+    if (attRes && attRes.detected_type === 'attendance' && Array.isArray(attRes.records) && attRes.records.length > 0) {
+      return attRes;
+    }
+  }
+
   let detectedType = 'marks';
   if (lowerText.includes('result') || lowerText.includes('marks award') || lowerText.includes(' grade') || lowerText.includes('gpa') || lowerInst.includes('result') || lowerInst.includes('marks')) {
     detectedType = 'marks';

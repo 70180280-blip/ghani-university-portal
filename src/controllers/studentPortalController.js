@@ -909,6 +909,7 @@ async function getDegreeAudit(req, res) {
     const completedCodes = new Set(completedCourses.map(c => (c.code || '').toUpperCase()));
     const pendingCourses = (allProgramCourses || []).filter(c => {
       const cUpper = String(c.code || '').toUpperCase().trim();
+      if (!cUpper || cUpper === 'OVERALL') return false;
       if (completedCodes.has(cUpper)) return false;
       if (otherBatchCodes.has(cUpper) && !myBatchCodes.has(cUpper)) return false;
       return true;

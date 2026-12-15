@@ -627,8 +627,15 @@ window.confirmPreviewData = async function() {
 };
 
 window.updatePreviewRow = function(idx, field, value) {
-  if (currentPreviewRecords[idx]) {
-    currentPreviewRecords[idx][field] = value;
+  const row = currentPreviewRecords[idx];
+  if (!row) return;
+  row[field] = value;
+  if (field === 'attendance_held' || field === 'attendance_present') {
+    const h = Number(row.attendance_held ?? row.total_classes_held ?? 0);
+    const p = Number(row.attendance_present ?? row.total_classes_attended ?? 0);
+    row.attendance_absent = Math.max(0, h - p);
+    row.attendance_percentage = h > 0 ? Math.round((p / h) * 1000) / 10 : 0;
+    rerenderCurrentPreview();
   }
 };
 
@@ -676,6 +683,7 @@ function rerenderCurrentPreview() {
     filename: currentPreviewFilename,
     detectedType: currentPreviewType,
     status: currentPreviewStatus,
+    batch: currentPreviewBatch,
     summary: document.getElementById('preview-summary-text')?.dataset?.rawSummary || '',
     columns: currentPreviewColumns,
     rawTextPreview: currentRawTextPreview,
@@ -716,7 +724,8 @@ function getPreviewModalFieldsForType(type, sample) {
       { key: 'father_name', label: 'Father Name', type: 'text' },
       { key: 'course_code', label: 'Course Code', type: 'text' },
       { key: 'attendance_held', label: 'Classes Held', type: 'number' },
-      { key: 'attendance_present', label: 'Classes Attended', type: 'number' }
+      { key: 'attendance_present', label: 'Classes Attended', type: 'number' },
+      { key: 'attendance_absent', label: 'Classes Absent', type: 'number' }
     ];
   }
   if (t === 'timetable') {
@@ -875,9 +884,13 @@ window.savePreviewRecordModal = function() {
     const val = inp.type === 'number' && inp.value !== '' ? Number(inp.value) : inp.value.trim();
     target[key] = val;
     if (key === 'semester' && val) target.semester_number = parseInt(val, 10) || val;
-    if (key === 'attendance_present' || key === 'attendance_held') {
+    if (key === 'attendance_present' || key === 'attendance_held' || key === 'attendance_absent') {
       const h = Number(target.attendance_held || 0);
-      const p = Number(target.attendance_present || 0);
+      const p = key === 'attendance_absent' && h > 0
+        ? Math.max(0, h - Number(target.attendance_absent || 0))
+        : Number(target.attendance_present || 0);
+      target.attendance_present = p;
+      target.attendance_absent = Math.max(0, h - p);
       target.attendance_percentage = h > 0 ? Math.round((p / h) * 1000) / 10 : 0;
     }
   });
@@ -1795,7 +1808,9 @@ function renderPreviewTable(data) {
             <th class="py-2 px-3">Course</th>
             <th class="py-2 px-2 text-center">Held</th>
             <th class="py-2 px-2 text-center">Present</th>
+            <th class="py-2 px-2 text-center">Absent</th>
             <th class="py-2 px-2 text-center">Att %</th>
+            <th class="py-2 px-3">Monthly Breakdown</th>
             <th class="py-2 px-3">Validation</th>
             <th class="py-2 px-3 text-center">Actions</th>
           </tr>
@@ -1806,16 +1821,22 @@ function renderPreviewTable(data) {
     currentPreviewRecords.forEach((r, idx) => {
       const held = Number(r.attendance_held ?? r.total_classes_held ?? 0);
       const present = Number(r.attendance_present ?? r.total_classes_attended ?? 0);
-      const pct = held > 0 ? ((present / held) * 100).toFixed(1) : (r.attendance_percentage ?? r.percentage ?? 0);
+      const absent = Number(r.attendance_absent ?? Math.max(0, held - present));
+      const pct = held > 0 ? ((present / held) * 100).toFixed(1) : Number(r.attendance_percentage ?? r.percentage ?? 0).toFixed(1);
+      const monthlyBadges = Array.isArray(r.monthly_breakdown) && r.monthly_breakdown.length > 0
+        ? r.monthly_breakdown.map(m => `<span class="inline-block px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-mono ${Number(m.percentage) < 75 ? 'text-red-300 border-red-500/40' : 'text-emerald-300 border-emerald-500/30'}">${escapeHtml(m.month || m.monthKey)}: ${escapeHtml(String(m.percentage))}%</span>`).join(' ')
+        : (r.month_key ? `<span class="text-[11px] text-slate-400 font-mono">${escapeHtml(r.month_key)}</span>` : `<span class="text-[11px] text-slate-500">—</span>`);
       const hasFlags = r.flags && r.flags.length > 0;
       html += `
         <tr class="hover:bg-slate-800/40">
-          <td class="py-2 px-3"><input type="text" value="${escapeHtml(r.registration_no || '')}" onchange="window.updatePreviewRow(${idx}, 'registration_no', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-sky-300 w-28" /></td>
-          <td class="py-2 px-3"><input type="text" value="${escapeHtml(r.student_name || '')}" onchange="window.updatePreviewRow(${idx}, 'student_name', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-white w-32" /></td>
+          <td class="py-2 px-3"><input type="text" value="${escapeHtml(r.registration_no || '')}" onchange="window.updatePreviewRow(${idx}, 'registration_no', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-sky-300 w-24" /></td>
+          <td class="py-2 px-3"><input type="text" value="${escapeHtml(r.student_name || '')}" onchange="window.updatePreviewRow(${idx}, 'student_name', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-white w-28" /></td>
           <td class="py-2 px-3"><input type="text" value="${escapeHtml(r.course_code || data.courseCode || '')}" onchange="window.updatePreviewRow(${idx}, 'course_code', this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-amber-300 w-20" /></td>
-          <td class="py-2 px-2 text-center"><input type="number" value="${held}" onchange="window.updatePreviewRow(${idx}, 'attendance_held', Number(this.value))" class="bg-slate-800 border border-slate-700 rounded px-1 py-0.5 text-xs text-center w-16" /></td>
-          <td class="py-2 px-2 text-center"><input type="number" value="${present}" onchange="window.updatePreviewRow(${idx}, 'attendance_present', Number(this.value))" class="bg-slate-800 border border-slate-700 rounded px-1 py-0.5 text-xs text-center w-16" /></td>
+          <td class="py-2 px-2 text-center"><input type="number" value="${held}" onchange="window.updatePreviewRow(${idx}, 'attendance_held', Number(this.value))" class="bg-slate-800 border border-slate-700 rounded px-1 py-0.5 text-xs text-center w-14" /></td>
+          <td class="py-2 px-2 text-center"><input type="number" value="${present}" onchange="window.updatePreviewRow(${idx}, 'attendance_present', Number(this.value))" class="bg-slate-800 border border-slate-700 rounded px-1 py-0.5 text-xs text-center w-14" /></td>
+          <td class="py-2 px-2 text-center font-mono text-rose-300 font-bold">${absent}</td>
           <td class="py-2 px-2 text-center font-bold ${Number(pct) < 75 ? 'text-red-400' : 'text-emerald-400'}">${pct}%</td>
+          <td class="py-2 px-3 max-w-xs space-x-1 space-y-1">${monthlyBadges}</td>
           <td class="py-2 px-3 text-xs">${hasFlags ? `<span class="preview-validation-badge text-amber-400">${escapeHtml(r.flags.join('; '))}</span>` : '<span class="preview-validation-badge text-emerald-400">Ready</span>'}</td>
           <td class="py-2 px-3 text-center whitespace-nowrap space-x-1">
             <button type="button" onclick="window.editPreviewRecord(${idx})" class="px-2 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold">✏️</button>

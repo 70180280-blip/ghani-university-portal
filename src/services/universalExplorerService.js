@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { extractBatchKey, extractBatchFromText } = require('../utils/batch');
+const { parseAttendanceFromMatrix, parseAttendanceFromPdfText } = require('./attendanceParser');
 
 /**
  * Ensure global browser-like geometry polyfills exist on serverless Node runtimes (Vercel Lambda)
@@ -695,23 +696,37 @@ function classifyAndBuildRecordsFromMatrix(rows, contextName = '') {
     }
   }
 
-  // 3) Attendance table
+  // 3) Attendance table (universal multi-month / percentage / absent-aware parser)
+  const attParsed = parseAttendanceFromMatrix(cleanRows, contextName, '', '');
+  if (attParsed && Array.isArray(attParsed.records) && attParsed.records.length > 0) {
+    return attParsed;
+  }
+
   if ((heldIdx !== -1 || presentIdx !== -1 || /attendance/i.test(combinedHint)) && (regIdx !== -1 || nameIdx !== -1)) {
+    const absIdx = findCol('absent', 'missed');
+    const attCourseDefault = (contextName.match(/\b([A-Za-z]{2,5}[-]?\d{3}[A-Za-z0-9]?)\b/) || [])[1]?.toUpperCase() || 'OVERALL';
     const records = dataRows
       .filter(r => (regIdx !== -1 && r[regIdx]) || (nameIdx !== -1 && r[nameIdx]))
       .map((r) => {
         const held = heldIdx !== -1 ? (parseFloat(r[heldIdx]) || 0) : 0;
-        const present = presentIdx !== -1 ? (parseFloat(r[presentIdx]) || 0) : 0;
+        let present = presentIdx !== -1 && String(r[presentIdx] || '').trim() !== '' ? (parseFloat(r[presentIdx]) || 0) : NaN;
+        const absent = absIdx !== -1 && String(r[absIdx] || '').trim() !== '' ? (parseFloat(r[absIdx]) || 0) : NaN;
         let pct = attPctIdx !== -1 ? parseFloat(String(r[attPctIdx] || '').replace('%', '')) : NaN;
+        if (isNaN(present) && held > 0 && !isNaN(absent)) present = Math.max(0, held - absent);
+        if (isNaN(present) && held > 0 && !isNaN(pct)) present = Math.round((pct / 100) * held);
+        if (isNaN(present)) present = 0;
         if (isNaN(pct)) pct = held > 0 ? Math.round((present / held) * 1000) / 10 : 0;
         return {
           registration_no: regIdx !== -1 ? (r[regIdx] || '') : '',
           student_name: nameIdx !== -1 ? (r[nameIdx] || '') : '',
           father_name: fatherIdx !== -1 ? (r[fatherIdx] || '') : '',
-          course_code: codeIdx !== -1 ? (r[codeIdx] || '') : '',
+          course_code: codeIdx !== -1 ? (r[codeIdx] || attCourseDefault) : attCourseDefault,
+          attendance_held: held,
+          attendance_present: present,
+          attendance_absent: Math.max(0, held - present),
+          attendance_percentage: pct,
           total_classes_held: held,
-          total_classes_attended: present,
-          attendance_percentage: pct
+          total_classes_attended: present
         };
       });
     if (records.length > 0) {
@@ -792,6 +807,12 @@ function detectStructuredFromText(fullText, originalName = '', instruction = '')
   if (/exam\s*hall\s*slip|examination\s*schedule|admit\s*card|roll\s*number\s*slip/i.test(fullText + ' ' + originalName + ' ' + instruction)) {
     const slips = parseExamHallSlipsUniversal(fullText, originalName);
     if (slips && slips.records.length > 0) return slips;
+  }
+
+  // Dedicated PDF / space-separated tabular attendance parser
+  if (/attendance|hazri|\bheld\b.*\bpresent\b/i.test(fullText + ' ' + originalName + ' ' + instruction)) {
+    const pdfAtt = parseAttendanceFromPdfText(fullText, originalName, instruction);
+    if (pdfAtt && pdfAtt.records.length > 0) return pdfAtt;
   }
 
   // Strip sheet banners for CSV-style text
