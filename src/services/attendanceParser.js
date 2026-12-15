@@ -161,9 +161,10 @@ function parseAttendanceFromMatrix(rows, contextName = '', sheetName = '', instr
     if (nonEmpty.length < 3) continue;
     const hasIdOrName = nonEmpty.some(c => /reg|roll|student\s*id|sap\s*id|\bname\b/i.test(c));
     const hits = nonEmpty.filter(c => attHintRe.test(c)).length;
-    const hasAttMetrics = nonEmpty.some(c => /held|delivered|conducted|present|attended|absent|attendance|att\s*%|%age|percentage|sep|oct|nov|dec|jan|feb|mar|apr|may|jun|jul|aug|\d{1,2}[-\/]\w+/i.test(c));
+    const numericDayCount = nonEmpty.filter(c => /^(?:[1-9]|[12]\d|3[01])$/.test(c.trim())).length;
+    const hasAttMetrics = numericDayCount >= 5 || nonEmpty.some(c => /held|delivered|conducted|working\s*days|present|attended|absent|attendance|att\s*%|%age|percentage|sep|oct|nov|dec|jan|feb|mar|apr|may|jun|jul|aug|\d{1,2}[-\/]\w+/i.test(c));
     if (hasIdOrName && hasAttMetrics) {
-      const score = hits * 10 + nonEmpty.length;
+      const score = hits * 10 + numericDayCount * 3 + nonEmpty.length;
       if (score > bestScore) {
         bestScore = score;
         headerIdx = i;
@@ -218,6 +219,9 @@ function parseAttendanceFromMatrix(rows, contextName = '', sheetName = '', instr
   const courseGroups = new Map(); // courseCode -> { courseCode, heldCol, presentCol, absentCol, pctCol, rawCol }
   const dailyCols = []; // { colIdx, dateStr, label }
 
+  const hasNumericDayRegister = combinedHeaders.filter(h => /^(?:[1-9]|[12]\d|3[01])$/.test(h.trim())).length >= 5;
+  const subHeaderRow = cleanRows[headerIdx + 1] || [];
+
   combinedHeaders.forEach((h, idx) => {
     const low = h.toLowerCase().trim();
     if (!low) return;
@@ -243,9 +247,21 @@ function parseAttendanceFromMatrix(rows, contextName = '', sheetName = '', instr
       return;
     }
 
+    // Bare numbered day-of-month columns (1..31) inside monthly register sheets
+    if (hasNumericDayRegister && /^(?:[1-9]|[12]\d|3[01])$/.test(low)) {
+      const dayNum = parseInt(low, 10);
+      const regYear = (bannerMonth && bannerMonth.year) ? bannerMonth.year : bannerYear;
+      const regMonth = bannerMonth ? bannerMonth.monthNum : (new Date().getMonth() + 1);
+      const isoDate = `${regYear}-${String(regMonth).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+      const subCell = String(subHeaderRow[idx] || '').trim();
+      const dayName = /^(?:sun|mon|tue|wed|thu|fri|sat)$/i.test(subCell) ? subCell : '';
+      dailyCols.push({ colIdx: idx, label: isoDate, dayName });
+      return;
+    }
+
     // Daily date column (e.g., "01-Dec", "2026-12-01", "12/01", "Day 1")
     if (/^\d{4}-\d{2}-\d{2}$/.test(low) || /^\d{1,2}[-\/](?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|\d{1,2})(?:[-\/]\d{2,4})?$/i.test(low) || /^day\s*\d+$/i.test(low)) {
-      dailyCols.push({ colIdx: idx, label: h });
+      dailyCols.push({ colIdx: idx, label: h, dayName: '' });
       return;
     }
 
@@ -291,7 +307,7 @@ function parseAttendanceFromMatrix(rows, contextName = '', sheetName = '', instr
     // Overall/Summary metric columns
     if (/%|pct|percentage|%age/i.test(low) || /^(?:att|attendance)\s*%$/i.test(low)) {
       if (pctCol === -1 || /overall|total|final|net/i.test(low)) pctCol = idx;
-    } else if (/\b(?:held|delivered|conducted|classes\s*held|lectures\s*held|total\s*classes|total\s*lectures|total\s*sessions)\b/i.test(low) || (low === 'total' && !/marks|score/i.test(combinedHeaderStr))) {
+    } else if (/\b(?:held|delivered|conducted|working\s*days|classes\s*held|lectures\s*held|total\s*classes|total\s*lectures|total\s*sessions)\b/i.test(low) || (low === 'total' && !/marks|score/i.test(combinedHeaderStr))) {
       if (heldCol === -1 || /total|overall/i.test(low)) heldCol = idx;
     } else if (/\b(?:present|attended|classes\s*present|lectures\s*present|total\s*present|classes\s*attended)\b|^p$/i.test(low)) {
       if (presentCol === -1 || /total|overall/i.test(low)) presentCol = idx;
@@ -320,7 +336,10 @@ function parseAttendanceFromMatrix(rows, contextName = '', sheetName = '', instr
     const joinedRow = r.join(' ').trim();
 
     if (!regVal && !nameVal) continue;
-    if (/^(?:total|average|mean|min|max|summary|note:|generated\s+by|page\s+\d+|prepared\s+by)/i.test(regVal || nameVal || joinedRow)) {
+    if (/^(?:total|average|mean|min|max|summary|daily\s+present|daily\s+absent|daily\s+attendance|note:|generated\s+by|page\s+\d+|prepared\s+by)/i.test(regVal || nameVal || joinedRow)) {
+      continue;
+    }
+    if (dailyCols.length >= 3 && /^(?:sun|mon|tue|wed|thu|fri|sat)$/i.test(String(r[dailyCols[0].colIdx] || '').trim())) {
       continue;
     }
 
@@ -369,7 +388,7 @@ function parseAttendanceFromMatrix(rows, contextName = '', sheetName = '', instr
       continue;
     }
 
-    // Case B: Daily attendance P/A/L columns
+    // Case B: Daily attendance P/A/L columns (ignoring '-' weekend/holidays)
     if (dailyCols.length >= 3) {
       let held = 0;
       let present = 0;
@@ -378,20 +397,24 @@ function parseAttendanceFromMatrix(rows, contextName = '', sheetName = '', instr
       const dailyRecords = [];
       for (const dc of dailyCols) {
         const mark = String(r[dc.colIdx] || '').trim().toUpperCase();
-        if (!mark) continue;
+        if (!mark || mark === '-' || mark === '--' || mark === 'H' || mark === 'HOLIDAY') continue;
         if (/^(?:P|1|PRESENT|✓)$/.test(mark)) {
           held++; present++;
-          dailyRecords.push({ label: dc.label, status: 'present' });
+          dailyRecords.push({ label: dc.label, dayName: dc.dayName || '', status: 'present' });
         } else if (/^(?:A|0|ABSENT|X)$/.test(mark)) {
           held++; absent++;
-          dailyRecords.push({ label: dc.label, status: 'absent' });
+          dailyRecords.push({ label: dc.label, dayName: dc.dayName || '', status: 'absent' });
         } else if (/^(?:L|LEAVE)$/.test(mark)) {
           held++; leave++;
-          dailyRecords.push({ label: dc.label, status: 'leave' });
+          dailyRecords.push({ label: dc.label, dayName: dc.dayName || '', status: 'leave' });
         }
       }
       const pct = held > 0 ? Math.round((present / held) * 1000) / 10 : 0;
       if (held > 0) {
+        const regYear = (bannerMonth && bannerMonth.year) ? bannerMonth.year : bannerYear;
+        const regMonth = bannerMonth ? bannerMonth.monthNum : (new Date().getMonth() + 1);
+        const mk = buildMonthKey(regYear, regMonth);
+        const mShort = (MONTH_LIST.find(m => m.num === regMonth) || {}).short || String(regMonth);
         records.push({
           registration_no: regVal,
           student_name: nameVal,
@@ -399,13 +422,23 @@ function parseAttendanceFromMatrix(rows, contextName = '', sheetName = '', instr
           course_code: rowCourse,
           batch: detectedBatch || undefined,
           semester_number: detectedSem,
-          month_key: bannerMonth ? buildMonthKey(bannerMonth.year || bannerYear, bannerMonth.monthNum) : undefined,
+          month_key: mk,
           attendance_held: held,
           attendance_present: present,
           attendance_absent: absent,
           attendance_leave: leave,
           attendance_percentage: pct,
           percentage: pct,
+          monthly_breakdown: [{
+            month: mShort,
+            monthNum: regMonth,
+            year: regYear,
+            monthKey: mk,
+            held,
+            present,
+            absent,
+            percentage: pct
+          }],
           daily_records: dailyRecords
         });
         continue;

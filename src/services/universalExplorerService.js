@@ -400,12 +400,17 @@ function parseWeeklyGridTimetableFromMatrix(cleanRows, contextName = '') {
   let dayCols = [];
 
   for (let i = 0; i < Math.min(cleanRows.length, 15); i++) {
+    const rowJoinedLower = cleanRows[i].join(' ').toLowerCase();
+    // Never mistake a daily attendance register (30 day weekday sub-row) for a weekly timetable
+    if (/attendance\s*register|present\s*\(p\)|absent\s*\(a\)|working\s*days/i.test(rowJoinedLower)) {
+      return null;
+    }
     const foundDays = [];
     cleanRows[i].forEach((cell, colIdx) => {
       const dayName = normalizeWeekdayHeader(cell);
       if (dayName) foundDays.push({ colIdx, dayName });
     });
-    if (foundDays.length >= 3) {
+    if (foundDays.length >= 3 && foundDays.length <= 7) {
       gridHeaderIdx = i;
       dayCols = foundDays;
       break;
@@ -415,6 +420,9 @@ function parseWeeklyGridTimetableFromMatrix(cleanRows, contextName = '') {
   if (gridHeaderIdx === -1) return null;
 
   const bannerText = cleanRows.slice(0, gridHeaderIdx).flat().join(' ') + ' ' + contextName;
+  if (/attendance\s*register|legend:\s*p\s*=\s*present|monthly\s*(?:student\s*)?attendance/i.test(bannerText)) {
+    return null;
+  }
   let detectedProgram = 'BSCS';
   if (/BS\s*Software\s*Engineering|\bBSSE\b/i.test(bannerText)) detectedProgram = 'BSSE';
   else if (/BS\s*Artificial\s*Intelligence|\bBSAI\b/i.test(bannerText)) detectedProgram = 'BSAI';

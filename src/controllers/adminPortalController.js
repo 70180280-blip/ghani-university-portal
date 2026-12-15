@@ -701,7 +701,28 @@ async function confirmUpload(req, res) {
 
           await db.query('DELETE FROM attendance WHERE student_id = ? AND course_code = ? AND upload_id = ?', [studentId, targetCourse, uploadId]);
 
-          if (Array.isArray(r.monthly_breakdown) && r.monthly_breakdown.length > 0) {
+          if (Array.isArray(r.daily_records) && r.daily_records.length > 0) {
+            const baseDate = new Date();
+            r.daily_records.forEach((dr, idx) => {
+              let dateStr = '';
+              if (/^\d{4}-\d{2}-\d{2}$/.test(String(dr.label || ''))) {
+                dateStr = dr.label;
+              } else {
+                const dt = new Date(baseDate.getTime() - (r.daily_records.length - 1 - idx) * 86400000);
+                dateStr = dt.toISOString().split('T')[0];
+              }
+              const daySuffix = dr.dayName ? ` (${dr.dayName})` : '';
+              attendanceBulk.push([
+                studentId,
+                targetCourse,
+                dateStr,
+                dr.status || 'present',
+                `Register ${dateStr}${daySuffix}`,
+                uploadId,
+                rowBatch
+              ]);
+            });
+          } else if (Array.isArray(r.monthly_breakdown) && r.monthly_breakdown.length > 0) {
             for (const m of r.monthly_breakdown) {
               const mHeld = Math.max(1, Math.min(60, Math.round(Number(m.held) || Math.max(1, Math.round(held / r.monthly_breakdown.length)))));
               let mPres = m.present !== null && m.present !== undefined
@@ -726,26 +747,6 @@ async function confirmUpload(req, res) {
                 ]);
               }
             }
-          } else if (Array.isArray(r.daily_records) && r.daily_records.length > 0) {
-            const baseDate = new Date();
-            r.daily_records.forEach((dr, idx) => {
-              let dateStr = '';
-              if (/^\d{4}-\d{2}-\d{2}$/.test(String(dr.label || ''))) {
-                dateStr = dr.label;
-              } else {
-                const dt = new Date(baseDate.getTime() - (r.daily_records.length - 1 - idx) * 86400000);
-                dateStr = dt.toISOString().split('T')[0];
-              }
-              attendanceBulk.push([
-                studentId,
-                targetCourse,
-                dateStr,
-                dr.status || 'present',
-                `Daily log (${dr.label || dateStr})`,
-                uploadId,
-                rowBatch
-              ]);
-            });
           } else if (r.month_key && /^\d{4}-\d{2}$/.test(r.month_key)) {
             const [yStr, moStr] = r.month_key.split('-');
             for (let d = 0; d < held; d++) {

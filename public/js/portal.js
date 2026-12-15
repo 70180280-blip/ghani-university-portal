@@ -839,20 +839,29 @@ async function loadAttendanceView(container) {
         </div>
 
         <div class="p-4 rounded-xl bg-slate-800/40 border border-slate-700">
-          <h4 class="text-sm font-semibold text-slate-200 mb-3">Daily Attendance Audit Log</h4>
-          <div class="max-h-60 overflow-y-auto divide-y divide-slate-700/50 text-xs">
+          <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+            <h4 class="text-sm font-semibold text-slate-200">Daily Attendance Audit Log</h4>
+            <div class="flex items-center gap-1.5 text-[11px] font-bold">
+              <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">${data.overall.present} Present</span>
+              <span class="px-2 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-500/40">${data.overall.absent} Absent</span>
+            </div>
+          </div>
+          <div class="max-h-72 overflow-y-auto divide-y divide-slate-700/50 text-xs">
     `;
 
-    (data.calendarRecords || []).slice(0, 30).forEach(r => {
-      let badge = '<span class="text-[#C89028] font-bold">Present</span>';
-      if (r.status === 'absent') badge = '<span class="text-red-400 font-bold">Absent</span>';
-      if (r.status === 'leave') badge = '<span class="text-amber-400 font-bold">Leave</span>';
+    (data.calendarRecords || []).forEach(r => {
+      let badge = '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold">Present</span>';
+      if (r.status === 'absent') badge = '<span class="px-2 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-500/40 font-bold">Absent</span>';
+      if (r.status === 'leave') badge = '<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold">Leave</span>';
+
+      const dayMatch = String(r.remarks || '').match(/\(([A-Za-z]+)\)/);
+      const dayTag = dayMatch ? ` <span class="text-slate-400 font-normal">(${escapeHtml(dayMatch[1])})</span>` : '';
 
       html += `
-        <div class="py-2 flex justify-between items-center text-slate-300">
+        <div class="py-2 pr-2 flex justify-between items-center text-slate-300">
           <div>
-            <span class="font-semibold text-slate-200">${r.date}</span>
-            <span class="text-slate-400 ml-2">(${r.course_code})</span>
+            <span class="font-semibold text-slate-200">${escapeHtml(r.date)}</span>${dayTag}
+            <span class="text-slate-400 ml-2">(${escapeHtml(r.course_code)})</span>
           </div>
           <div>${badge}</div>
         </div>
