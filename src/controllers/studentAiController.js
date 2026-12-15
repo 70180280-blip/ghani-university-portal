@@ -12,21 +12,22 @@ const { getStudentAcademicHistory } = require('./studentPortalController');
 const { calculateAttendanceMetrics, calculateAbsencesAllowed, simulateAcademicPerformance, calculateFinalMarksNeeded } = require('../utils/calculations');
 const db = require('../db/pool');
 const aiService = require('../services/aiService');
-const { filterTimetableRowsByStudentBatch } = require('../utils/batch');
+const { filterRowsByStudentBatch, filterTimetableRowsByStudentBatch } = require('../utils/batch');
 
 /**
  * Gather complete, sanitized, pre-computed academic context for the logged-in student ONLY
  */
 async function buildStudentAcademicContext(student) {
-  const { semesterList, overallStats } = await getStudentAcademicHistory(student.id);
+  const { semesterList, overallStats } = await getStudentAcademicHistory(student.id, student.batch);
 
-  // Fetch attendance records
-  const [attRows] = await db.query(`
+  // Fetch attendance records strictly isolated by student & batch
+  const [rawAttRows] = await db.query(`
     SELECT a.*, c.title as course_title
     FROM attendance a
     JOIN courses c ON a.course_code = c.code
     WHERE a.student_id = ?
   `, [student.id]);
+  const attRows = filterRowsByStudentBatch(rawAttRows || [], student.batch);
 
   const courseAttMap = new Map();
   for (const r of attRows) {
@@ -75,13 +76,13 @@ async function buildStudentAcademicContext(student) {
   // Fetch active registered courses for current semester
   let registeredCourses = [];
   try {
-    const [rcRows] = await db.query(`
-      SELECT c.code, c.title, c.credit_hours, e.teacher_name, e.section, e.status
+    const [rawRcRows] = await db.query(`
+      SELECT c.code, c.title, c.credit_hours, e.teacher_name, e.section, e.status, e.batch
       FROM enrollments e
       JOIN courses c ON e.course_code = c.code
       WHERE e.student_id = ? AND e.semester_number = ?
     `, [student.id, student.current_semester]);
-    registeredCourses = rcRows || [];
+    registeredCourses = filterRowsByStudentBatch(rawRcRows || [], student.batch);
   } catch (err) {
     console.warn('[Student AI Controller] Could not fetch enrollments:', err.message);
   }

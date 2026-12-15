@@ -13,7 +13,7 @@ const mysql = require('mysql2/promise');
 const { Pool: PgPool, types: pgTypes } = require('pg');
 const bcrypt = require('bcryptjs');
 const { resolvePostgresUrl, translateSqlForPostgres } = require('./pgTranslator');
-const { extractBatchKey, extractBatchFromText } = require('../utils/batch');
+const { extractBatchKey, extractBatchFromText, extractBatchFromInstruction } = require('../utils/batch');
 
 require('dotenv').config();
 if (fs.existsSync(path.resolve(process.cwd(), '.env.txt'))) {
@@ -287,14 +287,24 @@ async function ensureSchemaMigrations(pool, usingPg) {
         'ALTER TABLE timetable ADD COLUMN IF NOT EXISTS upload_id INT',
         'ALTER TABLE exam_hall_slips ADD COLUMN IF NOT EXISTS batch VARCHAR(32)',
         'ALTER TABLE exam_schedule ADD COLUMN IF NOT EXISTS batch VARCHAR(32)',
-        'ALTER TABLE exam_schedule ADD COLUMN IF NOT EXISTS upload_id INT'
+        'ALTER TABLE exam_schedule ADD COLUMN IF NOT EXISTS upload_id INT',
+        'ALTER TABLE results ADD COLUMN IF NOT EXISTS batch VARCHAR(32)',
+        'ALTER TABLE attendance ADD COLUMN IF NOT EXISTS batch VARCHAR(32)',
+        'ALTER TABLE semesters ADD COLUMN IF NOT EXISTS batch VARCHAR(32)',
+        'ALTER TABLE enrollments ADD COLUMN IF NOT EXISTS batch VARCHAR(32)',
+        'ALTER TABLE uploads ADD COLUMN IF NOT EXISTS batch VARCHAR(32)'
       ]
     : [
         'ALTER TABLE timetable ADD COLUMN batch VARCHAR(32) NULL',
         'ALTER TABLE timetable ADD COLUMN upload_id INT NULL',
         'ALTER TABLE exam_hall_slips ADD COLUMN batch VARCHAR(32) NULL',
         'ALTER TABLE exam_schedule ADD COLUMN batch VARCHAR(32) NULL',
-        'ALTER TABLE exam_schedule ADD COLUMN upload_id INT NULL'
+        'ALTER TABLE exam_schedule ADD COLUMN upload_id INT NULL',
+        'ALTER TABLE results ADD COLUMN batch VARCHAR(32) NULL',
+        'ALTER TABLE attendance ADD COLUMN batch VARCHAR(32) NULL',
+        'ALTER TABLE semesters ADD COLUMN batch VARCHAR(32) NULL',
+        'ALTER TABLE enrollments ADD COLUMN batch VARCHAR(32) NULL',
+        'ALTER TABLE uploads ADD COLUMN batch VARCHAR(32) NULL'
       ];
   for (const stmt of alterStatements) {
     try {
@@ -354,6 +364,32 @@ async function ensureSchemaMigrations(pool, usingPg) {
         if (upBatch) {
           await pool.query('UPDATE exam_hall_slips SET batch = ? WHERE batch IS NULL AND upload_id = ?', [upBatch, up.id]);
         }
+      }
+    }
+  } catch (e) {}
+
+  // Backfill results, attendance, semesters, enrollments batch columns from owning student record
+  const studentOwnedTables = ['results', 'attendance', 'semesters', 'enrollments'];
+  for (const tbl of studentOwnedTables) {
+    try {
+      await pool.query(
+        `UPDATE ${tbl} t SET batch = (SELECT s.batch FROM students s WHERE s.id = t.student_id) WHERE t.batch IS NULL AND t.student_id IS NOT NULL`
+      );
+    } catch (e) {}
+  }
+
+  // Backfill uploads.batch for clean Admin Upload History display
+  try {
+    const [untaggedUps] = await pool.query('SELECT id, original_filename, instruction, extracted_json FROM uploads WHERE batch IS NULL');
+    for (const up of (untaggedUps || [])) {
+      let parsed = {};
+      try { parsed = JSON.parse(up.extracted_json || '{}'); } catch (e) {}
+      const firstRec = (Array.isArray(parsed.records) && parsed.records[0]) || {};
+      const upBatch = extractBatchKey(parsed.batch || firstRec.batch)
+        || extractBatchFromInstruction(up.instruction)
+        || extractBatchFromText(up.original_filename, parsed.summary);
+      if (upBatch) {
+        await pool.query('UPDATE uploads SET batch = ? WHERE id = ?', [upBatch, up.id]);
       }
     }
   } catch (e) {}

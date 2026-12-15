@@ -276,16 +276,17 @@ async function uploadFile(req, res) {
     const fileMeta = aiExtracted.fileMeta || parsedFile.fileMeta || null;
     const columns = aiExtracted.columns || parsedFile.structuredData?.columns || null;
 
-    // 5. Store upload record in DB with status 'preview'
+    // 5. Store upload record in DB with status 'preview' and explicit batch
     const [insRes] = await db.query(`
-      INSERT INTO uploads (original_filename, stored_filename, file_type, instruction, detected_type, record_count, status, extracted_json, admin_username)
-      VALUES (?, ?, ?, ?, ?, ?, 'preview', ?, ?)
+      INSERT INTO uploads (original_filename, stored_filename, file_type, instruction, detected_type, batch, record_count, status, extracted_json, admin_username)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'preview', ?, ?)
     `, [
       originalName,
       req.file.filename,
       parsedFile.fileType,
       instruction || '',
       aiExtracted.detected_type || 'marks',
+      targetBatch,
       validatedRecords.length,
       JSON.stringify({ ...aiExtracted, batch: targetBatch, blobUrl, rawTextPreview, fileMeta, columns, records: validatedRecords, warnings: previewWarnings }),
       adminUser
@@ -363,9 +364,10 @@ async function confirmUpload(req, res) {
       const updatedExtracted = JSON.stringify({
         ...parsedExtracted,
         detected_type: type,
+        batch: resolvedTargetBatch || parsedExtracted.batch || null,
         records: recordsList
       });
-      await db.query('UPDATE uploads SET status = ?, record_count = ?, extracted_json = ? WHERE id = ?', ['confirmed', savedCount, updatedExtracted, uploadId]);
+      await db.query('UPDATE uploads SET status = ?, batch = ?, record_count = ?, extracted_json = ? WHERE id = ?', ['confirmed', resolvedTargetBatch, savedCount, updatedExtracted, uploadId]);
       await logAdminAction(adminUser, 'CONFIRM_UPLOAD', 'uploads', uploadId, `Saved ${savedCount} edited table rows for upload #${uploadId}`, req.ip);
       return res.json({
         success: true,
@@ -396,8 +398,8 @@ async function confirmUpload(req, res) {
         `, chunk.flat());
         savedCount += chunk.length;
       }
-      const updatedExtracted = JSON.stringify({ ...parsedExtracted, detected_type: type, records: recordsList });
-      await db.query('UPDATE uploads SET status = ?, record_count = ?, extracted_json = ? WHERE id = ?', ['confirmed', savedCount, updatedExtracted, uploadId]);
+      const updatedExtracted = JSON.stringify({ ...parsedExtracted, detected_type: type, batch: resolvedTargetBatch || parsedExtracted.batch || null, records: recordsList });
+      await db.query('UPDATE uploads SET status = ?, batch = ?, record_count = ?, extracted_json = ? WHERE id = ?', ['confirmed', resolvedTargetBatch, savedCount, updatedExtracted, uploadId]);
       await logAdminAction(adminUser, 'CONFIRM_UPLOAD', 'uploads', uploadId, `Confirmed ${savedCount} courses for upload #${uploadId}`, req.ip);
       return res.json({ success: true, savedCount, message: `Successfully saved ${savedCount} course(s) in catalog.` });
     }
@@ -641,6 +643,7 @@ async function confirmUpload(req, res) {
         }
 
         const targetCourse = (r.course_code || defaultCourse).trim().slice(0, 16);
+        const rowBatch = recBatchKey || (matchedObj ? extractBatchKey(matchedObj.batch) : null) || null;
 
         if (type === 'exam_slips' || type === 'exam_hall_slips' || type === 'admit_cards') {
           const sName = cleanText(r.student_name);
@@ -718,7 +721,8 @@ async function confirmUpload(req, res) {
                   dateStr,
                   status,
                   `Imported ${m.month || mo}/${yr}: ${mPres}/${mHeld} (${m.percentage ?? Math.round((mPres / mHeld) * 100)}%)`,
-                  uploadId
+                  uploadId,
+                  rowBatch
                 ]);
               }
             }
@@ -738,7 +742,8 @@ async function confirmUpload(req, res) {
                 dateStr,
                 dr.status || 'present',
                 `Daily log (${dr.label || dateStr})`,
-                uploadId
+                uploadId,
+                rowBatch
               ]);
             });
           } else if (r.month_key && /^\d{4}-\d{2}$/.test(r.month_key)) {
@@ -753,7 +758,8 @@ async function confirmUpload(req, res) {
                 dateStr,
                 status,
                 `Imported ${r.month_key}: ${present}/${held} sessions attended`,
-                uploadId
+                uploadId,
+                rowBatch
               ]);
             }
           } else {
@@ -768,7 +774,8 @@ async function confirmUpload(req, res) {
                 dateStr,
                 status,
                 `Imported batch: ${present}/${held} sessions attended`,
-                uploadId
+                uploadId,
+                rowBatch
               ]);
             }
           }
@@ -786,11 +793,11 @@ async function confirmUpload(req, res) {
               const { grade, gradePoint } = getGradeAndPoints(cPct);
               const finalGrade = c.grade || grade;
               const isPassed = finalGrade !== 'F' && gradePoint > 0 ? 1 : 0;
-              resultsBulk.push([studentId, cCode, recordSem, 0, 0, 0, 0, cMarks, cMax, cPct, finalGrade, gradePoint, isPassed, uploadId]);
+              resultsBulk.push([studentId, cCode, recordSem, 0, 0, 0, 0, cMarks, cMax, cPct, finalGrade, gradePoint, isPassed, uploadId, rowBatch]);
               savedCount++;
             }
             if (r.gpa !== null && r.gpa !== undefined && !isNaN(Number(r.gpa))) {
-              semestersBulk.push([studentId, recordSem, String(new Date().getFullYear()), recordSem % 2 === 1 ? 'Fall' : 'Spring', Number(r.gpa), 18, 18]);
+              semestersBulk.push([studentId, recordSem, String(new Date().getFullYear()), recordSem % 2 === 1 ? 'Fall' : 'Spring', Number(r.gpa), 18, 18, rowBatch]);
             }
           } else {
             const totalMax = Number(r.total_max) || 100;
@@ -802,7 +809,7 @@ async function confirmUpload(req, res) {
               studentId, targetCourse, recordSem,
               Number(r.assignment_marks) || 0, Number(r.quiz_marks) || 0,
               Number(r.mid_marks) || 0, Number(r.final_marks) || 0,
-              totalObt, totalMax, percentage, grade, gradePoint, isPassed, uploadId
+              totalObt, totalMax, percentage, grade, gradePoint, isPassed, uploadId, rowBatch
             ]);
             savedCount++;
           }
@@ -883,9 +890,9 @@ async function confirmUpload(req, res) {
       // Bulk commit attendance
       for (let i = 0; i < attendanceBulk.length; i += 100) {
         const chunk = attendanceBulk.slice(i, i + 100);
-        const ph = chunk.map(() => '(?, ?, ?, ?, ?, ?)').join(', ');
+        const ph = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?)').join(', ');
         await db.query(`
-          INSERT INTO attendance (student_id, course_code, lecture_date, status, remarks, upload_id)
+          INSERT INTO attendance (student_id, course_code, lecture_date, status, remarks, upload_id, batch)
           VALUES ${ph}
         `, chunk.flat());
       }
@@ -893,12 +900,12 @@ async function confirmUpload(req, res) {
       // Bulk commit results
       for (let i = 0; i < resultsBulk.length; i += 100) {
         const chunk = resultsBulk.slice(i, i + 100);
-        const ph = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
+        const ph = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
         await db.query(`
           INSERT INTO results (
             student_id, course_code, semester_number,
             assignment_marks, quiz_marks, mid_marks, final_marks,
-            total_obtained, total_max, percentage, grade, grade_point, is_passed, upload_id
+            total_obtained, total_max, percentage, grade, grade_point, is_passed, upload_id, batch
           ) VALUES ${ph}
             ON DUPLICATE KEY UPDATE
               assignment_marks = VALUES(assignment_marks),
@@ -911,7 +918,8 @@ async function confirmUpload(req, res) {
               grade = VALUES(grade),
               grade_point = VALUES(grade_point),
               is_passed = VALUES(is_passed),
-              upload_id = VALUES(upload_id)
+              upload_id = VALUES(upload_id),
+              batch = COALESCE(VALUES(batch), results.batch)
           `, chunk.flat());
 
         for (const rRow of chunk) {
@@ -931,27 +939,28 @@ async function confirmUpload(req, res) {
       // Bulk commit semesters
       for (let i = 0; i < semestersBulk.length; i += 100) {
         const chunk = semestersBulk.slice(i, i + 100);
-        const ph = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?)').join(', ');
+        const ph = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
         try {
           await db.query(`
-            INSERT INTO semesters (student_id, semester_number, academic_year, term, sgpa, earned_ch, total_ch)
+            INSERT INTO semesters (student_id, semester_number, academic_year, term, sgpa, earned_ch, total_ch, batch)
             VALUES ${ph}
-            ON DUPLICATE KEY UPDATE sgpa = VALUES(sgpa)
+            ON DUPLICATE KEY UPDATE sgpa = VALUES(sgpa), batch = COALESCE(VALUES(batch), semesters.batch)
           `, chunk.flat());
         } catch (e) {}
       }
     }
 
-    // Update upload status to 'confirmed' and persist edited records snapshot
+    // Update upload status to 'confirmed' and persist edited records snapshot + batch column
+    const finalUploadBatch = resolvedTargetBatch || parsedExtracted.batch || extractBatchFromText(uploads[0]?.instruction, uploads[0]?.original_filename, parsedExtracted.summary) || null;
     const updatedExtractedJson = JSON.stringify({
       ...parsedExtracted,
       detected_type: type,
       course_code: type === 'timetable' ? null : course,
       semester_number: semNum,
-      batch: resolvedTargetBatch || parsedExtracted.batch || extractBatchFromText(uploads[0]?.instruction, uploads[0]?.original_filename, parsedExtracted.summary) || null,
+      batch: finalUploadBatch,
       records: recordsList
     });
-    await db.query('UPDATE uploads SET status = ?, detected_type = ?, record_count = ?, extracted_json = ? WHERE id = ?', ['confirmed', type, savedCount, updatedExtractedJson, uploadId]);
+    await db.query('UPDATE uploads SET status = ?, detected_type = ?, batch = ?, record_count = ?, extracted_json = ? WHERE id = ?', ['confirmed', type, finalUploadBatch, savedCount, updatedExtractedJson, uploadId]);
 
     await logAdminAction(adminUser, 'CONFIRM_UPLOAD', 'uploads', uploadId, `Confirmed upload #${uploadId}: ${savedCount} records committed to database`, req.ip);
 

@@ -192,8 +192,19 @@ async function parseUploadedFile(filePath, originalName = '', mimeType = '') {
  */
 function parseSpreadsheetSmart(filePath, originalName = '') {
   const wb = XLSX.readFile(filePath);
-  const sheetName = wb.SheetNames[0];
-  const ws = wb.Sheets[sheetName];
+  if (!wb || !Array.isArray(wb.SheetNames) || wb.SheetNames.length === 0) {
+    return null;
+  }
+  for (const sName of wb.SheetNames) {
+    const res = parseSingleSheetSmart(wb.Sheets[sName], originalName, sName);
+    if (res && Array.isArray(res.records) && res.records.length > 0) {
+      return res;
+    }
+  }
+  return null;
+}
+
+function parseSingleSheetSmart(ws, originalName = '', sheetName = '') {
   const rawRows = XLSX.utils.sheet_to_json(ws, { header: 1 });
 
   if (!rawRows || rawRows.length === 0) {

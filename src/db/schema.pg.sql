@@ -56,13 +56,16 @@ CREATE TABLE IF NOT EXISTS enrollments (
   academic_year VARCHAR(16) NOT NULL DEFAULT '2023-2024',
   term VARCHAR(16) NOT NULL DEFAULT 'Spring',
   status VARCHAR(32) NOT NULL DEFAULT 'Completed',
+  batch VARCHAR(32) NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
   FOREIGN KEY (course_code) REFERENCES courses(code) ON DELETE CASCADE
 );
 
+ALTER TABLE enrollments ADD COLUMN IF NOT EXISTS batch VARCHAR(32);
 CREATE INDEX IF NOT EXISTS idx_enrollment_student ON enrollments (student_id);
 CREATE INDEX IF NOT EXISTS idx_enrollment_course ON enrollments (course_code);
+CREATE INDEX IF NOT EXISTS idx_enrollment_batch ON enrollments (batch);
 
 CREATE TABLE IF NOT EXISTS results (
   id SERIAL PRIMARY KEY,
@@ -82,6 +85,7 @@ CREATE TABLE IF NOT EXISTS results (
   is_passed SMALLINT NOT NULL DEFAULT 1,
   is_repeated SMALLINT NOT NULL DEFAULT 0,
   upload_id INT NULL,
+  batch VARCHAR(32) NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT uq_student_course_sem UNIQUE (student_id, course_code, semester_number),
@@ -89,8 +93,10 @@ CREATE TABLE IF NOT EXISTS results (
   FOREIGN KEY (course_code) REFERENCES courses(code) ON DELETE CASCADE
 );
 
+ALTER TABLE results ADD COLUMN IF NOT EXISTS batch VARCHAR(32);
 CREATE INDEX IF NOT EXISTS idx_results_student_sem ON results (student_id, semester_number);
 CREATE INDEX IF NOT EXISTS idx_results_course ON results (course_code);
+CREATE INDEX IF NOT EXISTS idx_results_batch ON results (batch);
 
 CREATE TABLE IF NOT EXISTS exam_hall_slips (
   id SERIAL PRIMARY KEY,
@@ -124,12 +130,15 @@ CREATE TABLE IF NOT EXISTS semesters (
   total_obtained NUMERIC(7, 2) NOT NULL DEFAULT 0.00,
   total_max NUMERIC(7, 2) NOT NULL DEFAULT 0.00,
   percentage NUMERIC(5, 2) NOT NULL DEFAULT 0.00,
+  batch VARCHAR(32) NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT uq_student_sem UNIQUE (student_id, semester_number),
   FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
 );
 
+ALTER TABLE semesters ADD COLUMN IF NOT EXISTS batch VARCHAR(32);
 CREATE INDEX IF NOT EXISTS idx_semesters_student ON semesters (student_id);
+CREATE INDEX IF NOT EXISTS idx_semesters_batch ON semesters (batch);
 
 CREATE TABLE IF NOT EXISTS attendance (
   id SERIAL PRIMARY KEY,
@@ -139,13 +148,16 @@ CREATE TABLE IF NOT EXISTS attendance (
   status VARCHAR(16) NOT NULL DEFAULT 'present' CHECK (status IN ('present', 'absent', 'leave')),
   remarks VARCHAR(128) NULL,
   upload_id INT NULL,
+  batch VARCHAR(32) NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
   FOREIGN KEY (course_code) REFERENCES courses(code) ON DELETE CASCADE
 );
 
+ALTER TABLE attendance ADD COLUMN IF NOT EXISTS batch VARCHAR(32);
 CREATE INDEX IF NOT EXISTS idx_attendance_student_course ON attendance (student_id, course_code);
 CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance (lecture_date);
+CREATE INDEX IF NOT EXISTS idx_attendance_batch ON attendance (batch);
 
 CREATE TABLE IF NOT EXISTS timetable (
   id SERIAL PRIMARY KEY,
@@ -199,6 +211,7 @@ CREATE TABLE IF NOT EXISTS uploads (
   file_type VARCHAR(32) NOT NULL,
   instruction TEXT NULL,
   detected_type VARCHAR(64) NULL,
+  batch VARCHAR(32) NULL,
   record_count INT NOT NULL DEFAULT 0,
   status VARCHAR(32) NOT NULL DEFAULT 'preview',
   extracted_json TEXT NULL,
@@ -206,6 +219,9 @@ CREATE TABLE IF NOT EXISTS uploads (
   admin_username VARCHAR(64) NOT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+ALTER TABLE uploads ADD COLUMN IF NOT EXISTS batch VARCHAR(32);
+CREATE INDEX IF NOT EXISTS idx_uploads_batch ON uploads (batch);
 
 CREATE TABLE IF NOT EXISTS admins (
   id SERIAL PRIMARY KEY,

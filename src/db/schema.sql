@@ -55,9 +55,11 @@ CREATE TABLE IF NOT EXISTS enrollments (
   academic_year VARCHAR(16) NOT NULL DEFAULT '2023-2024',
   term VARCHAR(16) NOT NULL DEFAULT 'Spring',
   status VARCHAR(32) NOT NULL DEFAULT 'Completed',
+  batch VARCHAR(32) NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_enrollment_student (student_id),
   INDEX idx_enrollment_course (course_code),
+  INDEX idx_enrollment_batch (batch),
   FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
   FOREIGN KEY (course_code) REFERENCES courses(code) ON DELETE CASCADE
 );
@@ -80,10 +82,12 @@ CREATE TABLE IF NOT EXISTS results (
   is_passed TINYINT(1) NOT NULL DEFAULT 1,
   is_repeated TINYINT(1) NOT NULL DEFAULT 0,
   upload_id INT NULL,
+  batch VARCHAR(32) NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX idx_results_student_sem (student_id, semester_number),
   INDEX idx_results_course (course_code),
+  INDEX idx_results_batch (batch),
   UNIQUE KEY uq_student_course_sem (student_id, course_code, semester_number),
   FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
   FOREIGN KEY (course_code) REFERENCES courses(code) ON DELETE CASCADE
@@ -118,8 +122,10 @@ CREATE TABLE IF NOT EXISTS semesters (
   total_obtained DECIMAL(7, 2) NOT NULL DEFAULT 0.00,
   total_max DECIMAL(7, 2) NOT NULL DEFAULT 0.00,
   percentage DECIMAL(5, 2) NOT NULL DEFAULT 0.00,
+  batch VARCHAR(32) NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_semesters_student (student_id),
+  INDEX idx_semesters_batch (batch),
   UNIQUE KEY uq_student_sem (student_id, semester_number),
   FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
 );
@@ -132,9 +138,11 @@ CREATE TABLE IF NOT EXISTS attendance (
   status ENUM('present', 'absent', 'leave') NOT NULL DEFAULT 'present',
   remarks VARCHAR(128) NULL,
   upload_id INT NULL,
+  batch VARCHAR(32) NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_attendance_student_course (student_id, course_code),
   INDEX idx_attendance_date (lecture_date),
+  INDEX idx_attendance_batch (batch),
   FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
   FOREIGN KEY (course_code) REFERENCES courses(code) ON DELETE CASCADE
 );
@@ -185,12 +193,14 @@ CREATE TABLE IF NOT EXISTS uploads (
   file_type VARCHAR(32) NOT NULL,
   instruction TEXT NULL,
   detected_type VARCHAR(64) NULL,
+  batch VARCHAR(32) NULL,
   record_count INT NOT NULL DEFAULT 0,
   status VARCHAR(32) NOT NULL DEFAULT 'preview',
   extracted_json LONGTEXT NULL,
   error_message TEXT NULL,
   admin_username VARCHAR(64) NOT NULL,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_uploads_batch (batch)
 );
 
 CREATE TABLE IF NOT EXISTS admins (

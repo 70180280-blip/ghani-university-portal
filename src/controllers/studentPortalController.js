@@ -22,7 +22,13 @@ const {
   calculateAbsencesAllowed
 } = require('../utils/calculations');
 const pdfService = require('../services/pdfService');
-const { extractBatchKey, filterRowsByStudentBatch, filterTimetableRowsByStudentBatch } = require('../utils/batch');
+const {
+  extractBatchKey,
+  extractBatchFromText,
+  extractBatchFromInstruction,
+  filterRowsByStudentBatch,
+  filterTimetableRowsByStudentBatch
+} = require('../utils/batch');
 
 /**
  * Safely resolve student session or user, refreshing fresh data from DB
@@ -164,13 +170,14 @@ async function resolveEffectiveSemesterAndCourses(student, semesterList = [], ad
 
   // 3. Explicit enrollments rows if any exist
   try {
-    const [anyEnrollments] = await db.query(`
+    const [rawEnrollments] = await db.query(`
       SELECT e.*, c.title, c.credit_hours, c.lecture_hours, c.lab_hours, c.department
       FROM enrollments e
       JOIN courses c ON e.course_code = c.code
       WHERE e.student_id = ?
       ORDER BY e.semester_number DESC
     `, [student.id]);
+    const anyEnrollments = filterRowsByStudentBatch(rawEnrollments || [], student.batch);
     for (const en of (anyEnrollments || [])) {
       upsertCourse(en.semester_number, en.course_code, {
         title: en.title,
@@ -226,15 +233,16 @@ async function resolveEffectiveSemesterAndCourses(student, semesterList = [], ad
 /**
  * Get Student Academic History with pre-computed semester & cumulative GPA
  */
-async function getStudentAcademicHistory(studentId) {
-  // Query all results ordered by semester
-  const [results] = await db.query(`
+async function getStudentAcademicHistory(studentId, studentBatch = null) {
+  // Query all results ordered by semester and strictly filter to the student's cohort batch
+  const [rawResults] = await db.query(`
     SELECT r.*, c.title as course_title, c.credit_hours, c.lecture_hours, c.lab_hours, c.department
     FROM results r
     JOIN courses c ON r.course_code = c.code
     WHERE r.student_id = ?
     ORDER BY r.semester_number ASC, r.course_code ASC
   `, [studentId]);
+  const results = studentBatch ? filterRowsByStudentBatch(rawResults || [], studentBatch) : (rawResults || []);
 
   // Group by semester
   const semesterMap = new Map();
@@ -261,10 +269,11 @@ async function getStudentAcademicHistory(studentId) {
   }
 
   // Fetch official semester GPAs uploaded from files (semesters table stores sgpa, earned_ch, total_ch)
-  const [semesterRows] = await db.query(
-    'SELECT semester_number, sgpa, earned_ch, total_ch FROM semesters WHERE student_id = ?',
+  const [rawSemesterRows] = await db.query(
+    'SELECT semester_number, sgpa, earned_ch, total_ch, batch FROM semesters WHERE student_id = ?',
     [studentId]
   );
+  const semesterRows = studentBatch ? filterRowsByStudentBatch(rawSemesterRows || [], studentBatch) : (rawSemesterRows || []);
   const semMetaMap = new Map();
   for (const sr of semesterRows) {
     const sNum = Number(sr.semester_number);
@@ -337,16 +346,17 @@ async function getDashboardData(req, res) {
     const studentId = student.id;
 
     // 1. Academic History
-    const { semesterList, overallStats } = await getStudentAcademicHistory(studentId);
+    const { semesterList, overallStats } = await getStudentAcademicHistory(studentId, student.batch);
     const completedSemesters = semesterList.filter(s => s.semester_number < student.current_semester);
     const latestSem = completedSemesters[completedSemesters.length - 1] || semesterList[semesterList.length - 1] || { sgpa: 0 };
 
-    // 2. Attendance Summary
-    const [attRows] = await db.query(`
-      SELECT status, course_code, lecture_date
+    // 2. Attendance Summary (strictly isolated to student's id & batch)
+    const [rawAttRows] = await db.query(`
+      SELECT status, course_code, lecture_date, batch
       FROM attendance
       WHERE student_id = ?
     `, [studentId]);
+    const attRows = filterRowsByStudentBatch(rawAttRows || [], student.batch);
 
     const overallAtt = calculateAttendanceMetrics(attRows);
 
@@ -517,7 +527,7 @@ async function getMyResults(req, res) {
       return res.status(401).json({ success: false, error: 'Unauthorized: Student session not found' });
     }
     const studentId = student.id;
-    const { semesterList, overallStats } = await getStudentAcademicHistory(studentId);
+    const { semesterList, overallStats } = await getStudentAcademicHistory(studentId, student.batch);
 
     // Extract batch year
     const match = String(student.batch || '').match(/\b(20\d\d)\b/);
@@ -581,14 +591,15 @@ async function getAttendanceReport(req, res) {
     }
     const studentId = student.id;
 
-    // Fetch all attendance records with course details
-    const [records] = await db.query(`
+    // Fetch all attendance records strictly for this student & batch with course details
+    const [rawRecords] = await db.query(`
       SELECT a.*, c.title as course_title, c.credit_hours
       FROM attendance a
       JOIN courses c ON a.course_code = c.code
       WHERE a.student_id = ?
       ORDER BY a.lecture_date DESC
     `, [studentId]);
+    const records = filterRowsByStudentBatch(rawRecords || [], student.batch);
 
     // Group by course
     const courseMap = new Map();
@@ -700,7 +711,7 @@ async function getInterimTranscript(req, res) {
     if (!student) {
       return res.status(401).json({ success: false, error: 'Unauthorized: Student session not found' });
     }
-    const { semesterList, overallStats } = await getStudentAcademicHistory(student.id);
+    const { semesterList, overallStats } = await getStudentAcademicHistory(student.id, student.batch);
 
     return res.json({
       success: true,
@@ -733,7 +744,7 @@ async function downloadTranscriptPDF(req, res) {
     if (!student) {
       return res.status(401).send('Unauthorized');
     }
-    const { semesterList, overallStats } = await getStudentAcademicHistory(student.id);
+    const { semesterList, overallStats } = await getStudentAcademicHistory(student.id, student.batch);
 
     const pdfBuffer = await pdfService.generateInterimTranscriptPDF(student, semesterList, overallStats);
 
@@ -756,7 +767,7 @@ async function getRegisteredCourses(req, res) {
       return res.status(401).json({ success: false, error: 'Unauthorized: Student session not found' });
     }
     const [{ semesterList }, admitSlips] = await Promise.all([
-      getStudentAcademicHistory(student.id),
+      getStudentAcademicHistory(student.id, student.batch),
       findBestExamHallSlips(student)
     ]);
     const { effectiveSemester, registeredCourses, distinctSemesters } = await resolveEffectiveSemesterAndCourses(student, semesterList, admitSlips);
@@ -784,7 +795,7 @@ async function getMyTimetable(req, res) {
     }
 
     const [{ semesterList }, admitSlips] = await Promise.all([
-      getStudentAcademicHistory(student.id),
+      getStudentAcademicHistory(student.id, student.batch),
       findBestExamHallSlips(student)
     ]);
     const { effectiveSemester } = await resolveEffectiveSemesterAndCourses(student, semesterList, admitSlips);
@@ -835,7 +846,7 @@ async function getDegreeAudit(req, res) {
     if (!student) {
       return res.status(401).json({ success: false, error: 'Unauthorized: Student session not found' });
     }
-    const { semesterList, overallStats } = await getStudentAcademicHistory(student.id);
+    const { semesterList, overallStats } = await getStudentAcademicHistory(student.id, student.batch);
 
     const totalRequiredCH = student.total_ch_required || 130;
     const earnedCH = overallStats.earnedCH || 0;
@@ -904,7 +915,7 @@ async function getDegreeAudit(req, res) {
           else otherBatchCodes.add(cCode);
         }
       }
-    } catch (e) {}
+    } catch (e) { }
 
     const completedCodes = new Set(completedCourses.map(c => (c.code || '').toUpperCase()));
     const pendingCourses = (allProgramCourses || []).filter(c => {
@@ -957,7 +968,7 @@ async function getPersonalDetails(req, res) {
 
     const s = rows[0];
     const [{ semesterList }, admitSlips] = await Promise.all([
-      getStudentAcademicHistory(studentId),
+      getStudentAcademicHistory(studentId, s.batch),
       findBestExamHallSlips(s)
     ]);
     const { effectiveSemester } = await resolveEffectiveSemesterAndCourses(s, semesterList, admitSlips);
@@ -1032,13 +1043,19 @@ async function getAdmitCard(req, res) {
       });
     }
 
+    const [{ semesterList }, admitSlips] = await Promise.all([
+      getStudentAcademicHistory(student.id, student.batch),
+      findBestExamHallSlips(student)
+    ]);
+    const { effectiveSemester } = await resolveEffectiveSemesterAndCourses(student, semesterList, admitSlips);
+
     const [rawSchedule] = await db.query(`
       SELECT es.*, c.title as course_title, c.credit_hours
       FROM exam_schedule es
       JOIN courses c ON es.course_code = c.code
       WHERE es.program_code = ? AND es.semester_number = ?
       ORDER BY es.exam_date ASC, es.start_time ASC
-    `, [student.program_code, student.current_semester]);
+    `, [student.program_code, effectiveSemester]);
     const schedule = filterRowsByStudentBatch(rawSchedule || [], student.batch);
 
     return res.json({
@@ -1094,13 +1111,15 @@ async function downloadAdmitCardPDF(req, res) {
     }
 
     if (schedule.length === 0) {
+      const { semesterList } = await getStudentAcademicHistory(student.id, student.batch);
+      const { effectiveSemester } = await resolveEffectiveSemesterAndCourses(student, semesterList, slips);
       const [dbSched] = await db.query(`
         SELECT es.*, c.title as course_title, c.credit_hours
         FROM exam_schedule es
         JOIN courses c ON es.course_code = c.code
         WHERE es.program_code = ? AND es.semester_number = ?
         ORDER BY es.exam_date ASC, es.start_time ASC
-      `, [student.program_code, student.current_semester]);
+      `, [student.program_code, effectiveSemester]);
       schedule = filterRowsByStudentBatch(dbSched || [], student.batch);
     }
 
@@ -1125,8 +1144,8 @@ async function getAcademicCalendar(req, res) {
       return res.status(401).json({ success: false, error: 'Unauthorized: Student session not found' });
     }
 
-    const [calUploads] = await db.query(`
-      SELECT original_filename, instruction, extracted_json
+    const [rawCalUploads] = await db.query(`
+      SELECT original_filename, instruction, batch, extracted_json
       FROM uploads
       WHERE status = 'confirmed'
         AND (LOWER(original_filename) LIKE '%calendar%'
@@ -1135,17 +1154,28 @@ async function getAcademicCalendar(req, res) {
           OR LOWER(original_filename) LIKE '%datesheet%'
           OR LOWER(COALESCE(instruction, '')) LIKE '%academic dates%')
       ORDER BY id DESC
-      LIMIT 1
+      LIMIT 20
     `);
 
-    if (calUploads && calUploads.length > 0) {
+    const calWithBatch = (rawCalUploads || []).map(u => {
       let parsed = {};
-      try { parsed = JSON.parse(calUploads[0].extracted_json || '{}'); } catch (e) { }
+      try { parsed = JSON.parse(u.extracted_json || '{}'); } catch (e) { }
+      const uBatch = extractBatchKey(u.batch || parsed.batch)
+        || extractBatchFromInstruction(u.instruction)
+        || extractBatchFromText(u.original_filename, parsed.summary)
+        || null;
+      return { ...u, batch: uBatch, _parsed: parsed };
+    });
+
+    const calUploads = filterRowsByStudentBatch(calWithBatch, student.batch);
+    if (calUploads.length > 0) {
+      const top = calUploads[0];
+      const parsed = top._parsed || {};
       const events = Array.isArray(parsed.records) ? parsed.records : [];
       return res.json({
         success: true,
         hasCalendar: events.length > 0 || Boolean(parsed.rawTextPreview),
-        sourceTitle: calUploads[0].instruction || calUploads[0].original_filename,
+        sourceTitle: top.instruction || top.original_filename,
         columns: parsed.columns || null,
         events,
         rawText: parsed.rawTextPreview || ''

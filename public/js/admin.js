@@ -1360,7 +1360,10 @@ window.loadUploadHistory = async function() {
         <tr class="hover:bg-slate-800/40 text-xs text-slate-300">
           <td class="py-2.5 px-3 font-semibold text-slate-200">${escapeHtml(u.original_filename)}</td>
           <td class="py-2.5 px-3 text-slate-400">${escapeHtml(u.instruction || 'None')}</td>
-          <td class="py-2.5 px-3 uppercase text-sky-400 font-bold">${escapeHtml(u.detected_type || u.file_type)}</td>
+          <td class="py-2.5 px-3 uppercase text-sky-400 font-bold">
+            ${escapeHtml(u.detected_type || u.file_type)}
+            ${u.batch ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-[#E6B956]/20 text-[#E6B956] border border-[#E6B956]/40 text-[10px] font-bold normal-case">Batch ${escapeHtml(String(u.batch))}</span>` : ''}
+          </td>
           <td class="py-2.5 px-3">${new Date(u.created_at).toLocaleString()}</td>
           <td class="py-2.5 px-3">
             <span class="px-2 py-0.5 rounded text-[10px] font-bold ${isDeleted ? 'bg-red-500/20 text-red-400 border border-red-500/30' : (isConfirmed ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-400 border border-amber-500/30')}">

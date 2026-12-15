@@ -78,7 +78,7 @@ function parsePercentageToken(raw, forceRatioToPct = false) {
   const hasPct = str.includes('%');
   const num = parseFloat(str.replace(/%/g, '').replace(/,/g, '').trim());
   if (isNaN(num)) return NaN;
-  if (!hasPct && forceRatioToPct && num > 0 && num <= 1.0001) {
+  if (!hasPct && forceRatioToPct && num > 0 && num < 1) {
     return Math.round(num * 1000) / 10;
   }
   return Math.round(num * 10) / 10;
