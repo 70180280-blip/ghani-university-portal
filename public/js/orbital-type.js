@@ -183,11 +183,11 @@
       const baseFootL = this.project(-standRadius * 0.70, -standRadius * 1.12, 0);
       const baseFootR = this.project(-standRadius * 0.20, -standRadius * 1.12, 0);
 
-      // Base Pedestal
+      // Base Pedestal (Quartered Navy -> Heritage Gold -> Imperial Maroon)
       const baseGrad = this.ctx.createLinearGradient(baseFootL.x, baseFootL.y, baseFootR.x, baseFootR.y);
-      baseGrad.addColorStop(0, isLight ? 'rgba(0, 48, 80, 0.80)' : 'rgba(0, 48, 80, 0.65)');
-      baseGrad.addColorStop(0.5, isLight ? '#B88010' : 'rgba(232, 192, 104, 0.94)');
-      baseGrad.addColorStop(1, isLight ? 'rgba(11, 74, 120, 0.82)' : 'rgba(11, 74, 120, 0.65)');
+      baseGrad.addColorStop(0, isLight ? 'rgba(27, 44, 70, 0.85)' : 'rgba(27, 44, 70, 0.82)');
+      baseGrad.addColorStop(0.5, isLight ? '#9A6C12' : '#E6B956');
+      baseGrad.addColorStop(1, isLight ? 'rgba(98, 30, 43, 0.85)' : 'rgba(98, 30, 43, 0.82)');
 
       this.ctx.strokeStyle = baseGrad;
       this.ctx.lineWidth = 3.5;
@@ -211,18 +211,18 @@
         else this.ctx.lineTo(pt.x, pt.y);
       }
 
-      this.ctx.strokeStyle = isLight ? 'rgba(184, 128, 16, 0.72)' : 'rgba(232, 192, 104, 0.56)';
+      this.ctx.strokeStyle = isLight ? 'rgba(154, 108, 18, 0.78)' : 'rgba(230, 185, 86, 0.68)';
       this.ctx.lineWidth = 3;
       this.ctx.stroke();
 
       // Outer metallic highlight for meridian ring
-      this.ctx.strokeStyle = isLight ? 'rgba(0, 48, 80, 0.52)' : 'rgba(219, 230, 242, 0.72)';
+      this.ctx.strokeStyle = isLight ? 'rgba(98, 30, 43, 0.56)' : 'rgba(230, 230, 233, 0.72)';
       this.ctx.lineWidth = 1.2;
       this.ctx.stroke();
 
       // North Pole Spindle Pin
-      this.ctx.fillStyle = isLight ? '#B88010' : '#E8C068';
-      this.ctx.shadowColor = isLight ? 'rgba(184, 128, 16, 0.5)' : '#E8C068';
+      this.ctx.fillStyle = isLight ? '#9A6C12' : '#E6B956';
+      this.ctx.shadowColor = isLight ? 'rgba(154, 108, 18, 0.5)' : '#E6B956';
       this.ctx.shadowBlur = 8;
       this.ctx.beginPath();
       this.ctx.arc(northPin.x, northPin.y, 3.5 * northPin.scale, 0, Math.PI * 2);
@@ -240,21 +240,21 @@
      * Draw 3D Spherical Atmosphere Body & Faint Rotating Longitude Meridians
      */
     drawGlobeSphere(isLight) {
-      // 1. Spherical Body Radial Glow (Logo Navy & Gold planetary sphere)
+      // 1. Spherical Body Radial Glow (Quartered Crest Navy, Burgundy Maroon & Gold Sphere)
       const sphereGrad = this.ctx.createRadialGradient(
         this.centerX - this.radius * 0.28, this.centerY - this.radius * 0.28, 15,
         this.centerX, this.centerY, this.radius
       );
       if (isLight) {
-        sphereGrad.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
-        sphereGrad.addColorStop(0.36, 'rgba(11, 74, 120, 0.14)');
-        sphereGrad.addColorStop(0.85, 'rgba(0, 48, 80, 0.30)');
-        sphereGrad.addColorStop(1, 'rgba(184, 128, 16, 0.24)');
+        sphereGrad.addColorStop(0, 'rgba(255, 255, 255, 0.90)');
+        sphereGrad.addColorStop(0.40, 'rgba(27, 44, 70, 0.14)');
+        sphereGrad.addColorStop(0.82, 'rgba(98, 30, 43, 0.22)');
+        sphereGrad.addColorStop(1, 'rgba(230, 185, 86, 0.28)');
       } else {
-        sphereGrad.addColorStop(0, 'rgba(232, 192, 104, 0.22)');
-        sphereGrad.addColorStop(0.38, 'rgba(11, 74, 120, 0.36)');
-        sphereGrad.addColorStop(0.85, 'rgba(4, 24, 48, 0.74)');
-        sphereGrad.addColorStop(1, 'rgba(232, 192, 104, 0.24)');
+        sphereGrad.addColorStop(0, 'rgba(230, 185, 86, 0.22)');
+        sphereGrad.addColorStop(0.42, 'rgba(27, 44, 70, 0.48)');
+        sphereGrad.addColorStop(0.84, 'rgba(98, 30, 43, 0.56)');
+        sphereGrad.addColorStop(1, 'rgba(230, 185, 86, 0.28)');
       }
 
       this.ctx.save();
@@ -264,7 +264,7 @@
       this.ctx.fill();
 
       // Thin atmospheric rim circle
-      this.ctx.strokeStyle = isLight ? 'rgba(0, 48, 80, 0.42)' : 'rgba(232, 192, 104, 0.50)';
+      this.ctx.strokeStyle = isLight ? 'rgba(98, 30, 43, 0.45)' : 'rgba(230, 185, 86, 0.58)';
       this.ctx.lineWidth = 1.5;
       this.ctx.stroke();
       this.ctx.restore();
@@ -298,7 +298,7 @@
           }
         }
 
-        this.ctx.strokeStyle = isLight ? 'rgba(0, 48, 80, 0.14)' : 'rgba(158, 183, 207, 0.15)';
+        this.ctx.strokeStyle = isLight ? 'rgba(27, 44, 70, 0.16)' : 'rgba(230, 185, 86, 0.16)';
         this.ctx.lineWidth = 1;
         this.ctx.stroke();
       }
@@ -387,29 +387,29 @@
         if (isFront) {
           if (isLight) {
             if (depthNorm > 0.62) {
-              this.ctx.fillStyle = `rgba(0, 48, 80, ${alpha})`;
-              this.ctx.shadowColor = 'rgba(200, 144, 40, 0.42)';
+              this.ctx.fillStyle = `rgba(27, 44, 70, ${alpha})`;
+              this.ctx.shadowColor = 'rgba(230, 185, 86, 0.45)';
               this.ctx.shadowBlur = 4 * p.scale;
             } else {
-              this.ctx.fillStyle = `rgba(184, 128, 16, ${alpha})`;
+              this.ctx.fillStyle = `rgba(98, 30, 43, ${alpha})`;
               this.ctx.shadowColor = 'rgba(255, 255, 255, 0.65)';
               this.ctx.shadowBlur = 3 * p.scale;
             }
           } else {
             if (depthNorm > 0.65) {
               this.ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
-              this.ctx.shadowColor = 'rgba(232, 192, 104, 0.92)';
+              this.ctx.shadowColor = 'rgba(230, 185, 86, 0.92)';
               this.ctx.shadowBlur = 10 * p.scale;
             } else {
-              this.ctx.fillStyle = `rgba(232, 192, 104, ${alpha})`;
-              this.ctx.shadowColor = 'rgba(11, 74, 120, 0.85)';
+              this.ctx.fillStyle = `rgba(232, 198, 118, ${alpha})`;
+              this.ctx.shadowColor = 'rgba(98, 30, 43, 0.90)';
               this.ctx.shadowBlur = 8 * p.scale;
             }
           }
         } else {
           this.ctx.fillStyle = isLight
-            ? `rgba(0, 48, 80, ${alpha * 0.22})`
-            : `rgba(11, 74, 120, ${alpha * 0.40})`;
+            ? `rgba(27, 44, 70, ${alpha * 0.22})`
+            : `rgba(98, 30, 43, ${alpha * 0.45})`;
           this.ctx.shadowBlur = 0;
         }
 

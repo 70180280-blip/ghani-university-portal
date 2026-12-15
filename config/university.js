@@ -88,35 +88,33 @@ module.exports = {
     label: 'Date of Birth (YYYY-MM-DD)'
   },
 
-  // Official Branding Colors Extracted Directly from Logo (logo.png):
-  // Primary — Royal Logo Navy #003050
-  // Secondary Accent Navy #0B4A78
-  // Metallic Logo Gold #C89028 (Dark Highlight #E8C068 / Light Ink #B88010)
-  // Background #F5F8FC
-  // Cards / Surfaces #FFFFFF
-  // Text / Headings #003050
-  // Borders / Soft Ice Navy #D4E0EE
+  // Official Branding Colors Extracted Directly from Crest Logo (logo.png):
+  // Primary Quartered Field — Deep Crest Navy #1B2C46 (#081A37 shadow)
+  // Secondary Quartered Field — Imperial Crest Maroon #621E2B (#5B1627 shadow)
+  // Shield Trim, Torch & "GU" — Heritage Crest Gold #E6B956 (#E8C676 bright / #9A6C12 light ink)
+  // Open Book & Ribbon — Pure Crisp White #FFFFFF / Warm Ivory #F7F6F3
   colors: {
-    primary: '#003050',         // Royal Logo Navy
-    secondary: '#0B4A78',       // Sapphire Navy
-    gold: '#C89028',            // Metallic Logo Gold
-    goldHighlight: '#E8C068',   // Tassel Highlight Gold
-    goldInk: '#B88010',         // Burnished Light-Mode Gold
-    background: '#F5F8FC',      // Crisp Ice-White Canvas
+    primary: '#1B2C46',         // Deep Crest Navy
+    secondary: '#621E2B',       // Imperial Crest Maroon / Burgundy
+    maroon: '#621E2B',
+    gold: '#E6B956',            // Heritage Crest Gold
+    goldHighlight: '#E8C676',   // Torch Shimmer Gold
+    goldInk: '#9A6C12',         // Burnished Light-Mode Ink Gold
+    background: '#F7F6F3',      // Crisp Warm Ivory Canvas
     surface: '#FFFFFF',         // Pure White Card Surface
-    text: '#003050',            // Primary Logo Ink Navy
-    border: '#D4E0EE',          // Soft Ice-Navy Border
+    text: '#1B2C46',            // Deep Crest Navy Ink
+    border: '#D6DAE3',          // Silver-Slate Border
     red: '#C4161C',             // Warnings and critical actions
-    darkBg: '#04101E',          // Midnight Logo Navy
-    darkCard: '#081D34',        // Oxford Navy Surface
+    darkBg: '#081222',          // Midnight Crest Navy
+    darkCard: '#0E1A2D',        // Deep Navy Card Surface
     // Compatibility aliases:
-    navy: '#003050',
-    blue: '#0B4A78',
-    skyBlue: '#E8C068',
-    softSky: '#DBE6F2',
+    navy: '#1B2C46',
+    blue: '#621E2B',
+    skyBlue: '#E6B956',
+    softSky: '#E6E6E9',
     white: '#FFFFFF',
-    lightBg: '#F5F8FC',
-    charcoal: '#003050'
+    lightBg: '#F7F6F3',
+    charcoal: '#1B2C46'
   },
 
   // Logo configuration
