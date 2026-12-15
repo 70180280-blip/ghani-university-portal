@@ -892,6 +892,18 @@ async function getDegreeAudit(req, res) {
           if (cCode) myBatchCodes.add(cCode);
         }
       }
+      const [allSlipUsage] = await db.query('SELECT batch, schedule_json FROM exam_hall_slips WHERE batch IS NOT NULL');
+      for (const sl of (allSlipUsage || [])) {
+        const sBatch = extractBatchKey(sl.batch);
+        if (!sBatch) continue;
+        const sched = typeof sl.schedule_json === 'string' ? JSON.parse(sl.schedule_json || '[]') : (sl.schedule_json || []);
+        for (const item of (Array.isArray(sched) ? sched : [])) {
+          const cCode = String(item.course_code || item.code || '').toUpperCase().trim();
+          if (!cCode) continue;
+          if (!studentBatchKey || sBatch === studentBatchKey) myBatchCodes.add(cCode);
+          else otherBatchCodes.add(cCode);
+        }
+      }
     } catch (e) {}
 
     const completedCodes = new Set(completedCourses.map(c => (c.code || '').toUpperCase()));

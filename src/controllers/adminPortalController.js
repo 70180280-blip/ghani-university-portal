@@ -431,6 +431,8 @@ async function confirmUpload(req, res) {
     // Helper: collapse whitespace cleanly for names stored in DB
     const cleanText = (val) => String(val || '').trim().replace(/\s+/g, ' ');
 
+    let totalBatchSkipped = 0;
+
     if (type === 'students' || type === 'student_list') {
       const toInsert = [];
       const toUpdate = [];
@@ -458,6 +460,12 @@ async function confirmUpload(req, res) {
 
         const existing = studentByReg.get(regNo);
         if (existing) {
+          const existingBatchKey = extractBatchKey(existing.batch);
+          const targetKey = extractBatchKey(batch);
+          if (resolvedTargetBatch && existingBatchKey && targetKey && existingBatchKey !== targetKey) {
+            totalBatchSkipped++;
+            continue;
+          }
           toUpdate.push([sName || existing.name, fName || existing.father_name, phone, fatherPhone, prog, batch, sem, existing.id]);
         } else {
           toInsert.push([regNo, sName || 'Student', fName || 'Guardian', phone, fatherPhone, prog, batch, sem, 'Active']);
@@ -597,7 +605,7 @@ async function confirmUpload(req, res) {
           } else {
             const rawMatches = studentsByNames.get(`${normalizeName(r.student_name || r.name)}:::${normalizeName(r.father_name)}`) || [];
             const matches = recBatchKey
-              ? rawMatches.filter(m => !extractBatchKey(m.batch) || extractBatchKey(m.batch) === recBatchKey)
+              ? rawMatches.filter(m => extractBatchKey(m.batch) === recBatchKey)
               : rawMatches;
             if (matches.length === 1) {
               matchedObj = matches[0];
@@ -611,6 +619,15 @@ async function confirmUpload(req, res) {
           matchedObj = Array.from(studentByReg.values()).find(s => Number(s.id) === Number(studentId)) || null;
         }
 
+        // Strict Cohort Isolation Guard: Never commit batch-targeted records onto a student from a different batch
+        if (recBatchKey && matchedObj) {
+          const studentBatchKey = extractBatchKey(matchedObj.batch);
+          if (studentBatchKey && studentBatchKey !== recBatchKey) {
+            totalBatchSkipped++;
+            continue;
+          }
+        }
+
         const targetCourse = (r.course_code || defaultCourse).trim().slice(0, 16);
 
         if (type === 'exam_slips' || type === 'exam_hall_slips' || type === 'admit_cards') {
@@ -619,7 +636,7 @@ async function confirmUpload(req, res) {
           if (!studentId && sName) {
             const rawByName = studentsByNames.get(`${normalizeName(sName)}:::${normalizeName(fName)}`) || [];
             const byName = recBatchKey
-              ? rawByName.filter(m => !extractBatchKey(m.batch) || extractBatchKey(m.batch) === recBatchKey)
+              ? rawByName.filter(m => extractBatchKey(m.batch) === recBatchKey)
               : rawByName;
             if (byName.length === 1) {
               matchedObj = byName[0];
@@ -862,7 +879,10 @@ async function confirmUpload(req, res) {
     return res.json({
       success: true,
       savedCount,
-      message: `Successfully confirmed and stored ${savedCount} records in the university database.`
+      batchSkipped: totalBatchSkipped,
+      message: totalBatchSkipped > 0
+        ? `Successfully confirmed and stored ${savedCount} records (${totalBatchSkipped} record(s) belonging to a different batch were blocked).`
+        : `Successfully confirmed and stored ${savedCount} records in the university database.`
     });
   } catch (err) {
     console.error('[Admin Portal] Error confirming upload:', err);

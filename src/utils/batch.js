@@ -88,12 +88,11 @@ function extractBatchFromInstruction(instruction) {
 function filterRowsByStudentBatch(rows, studentBatch) {
   if (!Array.isArray(rows) || rows.length === 0) return [];
   const studentKey = extractBatchKey(studentBatch);
-  if (!studentKey) return rows;
 
   return rows.filter(row => {
     const rowKey = extractBatchKey(row && row.batch);
-    if (!rowKey) return true;
-    return rowKey === studentKey;
+    if (rowKey) return Boolean(studentKey) && rowKey === studentKey;
+    return true;
   });
 }
 
