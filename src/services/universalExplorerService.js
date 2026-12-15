@@ -330,6 +330,202 @@ function splitRowSmart(line) {
   return [line.trim()];
 }
 
+const WEEKDAY_CANONICAL = {
+  monday: 'Monday', mon: 'Monday',
+  tuesday: 'Tuesday', tue: 'Tuesday', tues: 'Tuesday',
+  wednesday: 'Wednesday', wed: 'Wednesday',
+  thursday: 'Thursday', thu: 'Thursday', thur: 'Thursday', thurs: 'Thursday',
+  friday: 'Friday', fri: 'Friday',
+  saturday: 'Saturday', sat: 'Saturday',
+  sunday: 'Sunday', sun: 'Sunday'
+};
+
+function normalizeWeekdayHeader(cell) {
+  const clean = String(cell || '').trim().toLowerCase().replace(/[^a-z]/g, '');
+  return WEEKDAY_CANONICAL[clean] || null;
+}
+
+/**
+ * Parse RFC-4180 CSV text safely keeping quoted multiline cells intact (essential for 2D timetable grids).
+ */
+function parseCsvWithQuotesToMatrix(csvText) {
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+  const s = String(csvText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (s[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(field.trim());
+      field = '';
+    } else if (ch === '\n') {
+      row.push(field.trim());
+      if (row.some(c => c.length > 0)) rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+  row.push(field.trim());
+  if (row.some(c => c.length > 0)) rows.push(row);
+  return rows;
+}
+
+/**
+ * Parse 2D horizontal Weekly Timetable matrices (e.g. Time Slot | Period | Monday | Tuesday | ... | Friday)
+ * into standardized timetable slot objects.
+ */
+function parseWeeklyGridTimetableFromMatrix(cleanRows, contextName = '') {
+  if (!Array.isArray(cleanRows) || cleanRows.length < 2) return null;
+
+  let gridHeaderIdx = -1;
+  let dayCols = [];
+
+  for (let i = 0; i < Math.min(cleanRows.length, 15); i++) {
+    const foundDays = [];
+    cleanRows[i].forEach((cell, colIdx) => {
+      const dayName = normalizeWeekdayHeader(cell);
+      if (dayName) foundDays.push({ colIdx, dayName });
+    });
+    if (foundDays.length >= 3) {
+      gridHeaderIdx = i;
+      dayCols = foundDays;
+      break;
+    }
+  }
+
+  if (gridHeaderIdx === -1) return null;
+
+  const bannerText = cleanRows.slice(0, gridHeaderIdx).flat().join(' ') + ' ' + contextName;
+  let detectedProgram = 'BSCS';
+  if (/BS\s*Software\s*Engineering|\bBSSE\b/i.test(bannerText)) detectedProgram = 'BSSE';
+  else if (/BS\s*Artificial\s*Intelligence|\bBSAI\b/i.test(bannerText)) detectedProgram = 'BSAI';
+  else if (/BS\s*Information\s*Technology|\bBSIT\b/i.test(bannerText)) detectedProgram = 'BSIT';
+  else if (/BS\s*Data\s*Science|\bBSDS\b/i.test(bannerText)) detectedProgram = 'BSDS';
+
+  const semMatch = bannerText.match(/Semester\s*[:#-]?\s*([0-9]+)/i);
+  const detectedSemester = semMatch ? (parseInt(semMatch[1], 10) || 1) : 1;
+
+  const headersLower = cleanRows[gridHeaderIdx].map(h => String(h || '').toLowerCase());
+  const firstDayCol = dayCols[0].colIdx;
+  let timeCol = headersLower.findIndex((h, idx) => idx < firstDayCol && /time|slot|timing/i.test(h));
+  if (timeCol === -1) timeCol = 0;
+  const periodCol = headersLower.findIndex((h, idx) => idx < firstDayCol && idx !== timeCol && /period|session|lecture/i.test(h));
+
+  const records = [];
+  for (let rIdx = gridHeaderIdx + 1; rIdx < cleanRows.length; rIdx++) {
+    const r = cleanRows[rIdx];
+    const rowJoined = r.join(' ').trim();
+    if (!rowJoined) continue;
+
+    // Stop when reaching a secondary summary/courses table below the weekly timetable grid
+    if (/^(?:CURRENT\s+SEMESTER.*SUMMARY|COURSE\s+CODE\b|TOTAL\b)/i.test(rowJoined) ||
+        (/course\s*code/i.test(r[0] || '') && /course\s*title/i.test(r[1] || ''))) {
+      break;
+    }
+
+    const timeSlot = String(r[timeCol] || '').trim();
+    const periodLabel = periodCol !== -1 ? String(r[periodCol] || '').trim() : '';
+
+    // Skip lunch/prayer break rows so they don't pollute class counts or fail course FKs
+    if (/break|lunch|prayer/i.test(`${periodLabel} ${r[dayCols[0].colIdx] || ''}`)) {
+      continue;
+    }
+
+    if (!timeSlot) continue;
+
+    for (const { colIdx, dayName } of dayCols) {
+      const cell = String(r[colIdx] || '').trim();
+      if (!cell || /^(?:free\s*slot|library\s*study|no\s*class|off|n\/a|-+)$/i.test(cell)) {
+        continue;
+      }
+
+      // Extract bracketed annotation e.g. "[Theory Lecture | Room CS-102]" or "[AI & DS Lab 2]"
+      let bracketText = '';
+      const bracketMatch = cell.match(/\[([^\]]+)\]/);
+      if (bracketMatch) {
+        bracketText = bracketMatch[1].trim();
+      }
+      const mainText = cell.replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
+      if (!mainText || /^(?:free\s*slot|library|break|lunch)/i.test(mainText)) continue;
+
+      let courseCode = '';
+      let courseTitle = mainText;
+      const codeMatch = mainText.match(/^([A-Za-z]{2,6}[-\s]?[0-9][A-Za-z0-9]*)\s*[-:–]\s*(.+)$/);
+      if (codeMatch) {
+        courseCode = codeMatch[1].replace(/\s+/g, '').toUpperCase().trim();
+        courseTitle = codeMatch[2].trim();
+      } else {
+        const prefixCode = mainText.match(/\b([A-Za-z]{2,5}[-]?[0-9]{2,4}[A-Za-z0-9]*)\b/);
+        courseCode = prefixCode ? prefixCode[1].toUpperCase() : 'CS101';
+      }
+
+      let room = 'TBA';
+      let instructor = periodLabel || 'Department Faculty';
+      if (bracketText) {
+        const parts = bracketText.split('|').map(p => p.trim()).filter(Boolean);
+        if (parts.length >= 2) {
+          const roomPart = parts.find(p => /room|hall|lab|block|auditorium|center|campus|cs-\d+/i.test(p));
+          if (roomPart) {
+            room = roomPart;
+            instructor = parts.filter(p => p !== roomPart).join(' / ') || instructor;
+          } else {
+            instructor = parts[0];
+            room = parts[1];
+          }
+        } else if (parts.length === 1) {
+          if (/room|hall|lab|block|auditorium|center|cs-\d+/i.test(parts[0])) {
+            room = parts[0];
+          } else {
+            instructor = parts[0];
+          }
+        }
+      }
+
+      records.push({
+        _row_index: records.length + 1,
+        day: dayName,
+        time_slot: timeSlot,
+        period: periodLabel,
+        course_code: courseCode,
+        course_name: courseTitle,
+        instructor,
+        room,
+        program_code: detectedProgram,
+        semester_number: detectedSemester,
+        section: 'A'
+      });
+    }
+  }
+
+  if (records.length === 0) return null;
+
+  return {
+    detected_type: 'timetable',
+    program_code: detectedProgram,
+    semester_number: detectedSemester,
+    summary: `Extracted ${records.length} scheduled weekly lecture/lab slot(s) for ${detectedProgram} Semester ${detectedSemester}.`,
+    warnings: [],
+    records
+  };
+}
+
 /**
  * Convert an array-of-arrays (from XLSX sheet or CSV/text table) into a typed university dataset
  * OR a dynamic raw_table so ANY uploaded file is browseable and editable!
@@ -341,14 +537,36 @@ function classifyAndBuildRecordsFromMatrix(rows, contextName = '') {
 
   if (cleanRows.length === 0) return null;
 
-  // Locate best header row (first row with >= 2 non-empty cells containing alphabetic letters, scanning top 12 rows)
+  // 0) Priority check: 2D Weekly Matrix Grid Timetable (Time Slot | Period | Monday..Friday)
+  const weeklyGrid = parseWeeklyGridTimetableFromMatrix(cleanRows, contextName);
+  if (weeklyGrid) return weeklyGrid;
+
+  // Locate best header row: prefer rows containing multiple column header keywords over merged banner titles
   let headerIdx = -1;
-  for (let i = 0; i < Math.min(cleanRows.length, 12); i++) {
+  let bestScore = -1;
+  const headerKeywords = /^(?:reg|roll|student|name|father|course|code|title|day|time|slot|room|held|present|attendance|marks|mid|final|quiz|assign|credit|semester|program|batch)/i;
+
+  for (let i = 0; i < Math.min(cleanRows.length, 14); i++) {
     const nonEmpty = cleanRows[i].filter(c => c.length > 0);
     const alphaCount = nonEmpty.filter(c => /[a-zA-Z]{2,}/.test(c)).length;
-    if (nonEmpty.length >= 2 && alphaCount >= Math.min(2, nonEmpty.length)) {
+    if (nonEmpty.length < 2 || alphaCount < 2) continue;
+    const kwHits = nonEmpty.filter(c => headerKeywords.test(c.trim())).length;
+    const score = kwHits * 10 + nonEmpty.length;
+    if (kwHits >= 2 && score > bestScore) {
+      bestScore = score;
       headerIdx = i;
-      break;
+    } else if (headerIdx === -1 && nonEmpty.length >= 3) {
+      headerIdx = i;
+    }
+  }
+  if (headerIdx === -1) {
+    for (let i = 0; i < Math.min(cleanRows.length, 12); i++) {
+      const nonEmpty = cleanRows[i].filter(c => c.length > 0);
+      const alphaCount = nonEmpty.filter(c => /[a-zA-Z]{2,}/.test(c)).length;
+      if (nonEmpty.length >= 2 && alphaCount >= Math.min(2, nonEmpty.length)) {
+        headerIdx = i;
+        break;
+      }
     }
   }
 
@@ -549,10 +767,25 @@ function detectStructuredFromText(fullText, originalName = '', instruction = '')
     if (slips && slips.records.length > 0) return slips;
   }
 
+  // Strip sheet banners for CSV-style text
+  const cleanedCsvText = fullText
+    .replace(/^---\s*SHEET:[^\n]*$/gim, '')
+    .replace(/^---\s*(?:Slide|Page)[^\n]*$/gim, '')
+    .trim();
+
+  // If text uses quoted CSV cells or multi-line CSV rows, parse RFC-4180 safely first
+  if (/"[^"]*"/.test(cleanedCsvText) && cleanedCsvText.includes(',')) {
+    const csvMatrix = parseCsvWithQuotesToMatrix(cleanedCsvText);
+    const csvParsed = classifyAndBuildRecordsFromMatrix(csvMatrix, originalName || instruction);
+    if (csvParsed && Array.isArray(csvParsed.records) && csvParsed.records.length > 0) {
+      return csvParsed;
+    }
+  }
+
   const lines = fullText
     .split(/\r?\n/)
     .map(l => l.trim())
-    .filter(l => l.length > 0 && !/^[-_=]{3,}$/.test(l) && !/^---\s*(?:Slide|Page)/i.test(l));
+    .filter(l => l.length > 0 && !/^[-_=]{3,}$/.test(l) && !/^---\s*(?:SHEET|Slide|Page)/i.test(l));
 
   if (lines.length === 0) return null;
 
@@ -656,6 +889,8 @@ module.exports = {
   extractPdfSmart,
   extractWithPdf2Json,
   parseExamHallSlipsUniversal,
+  parseWeeklyGridTimetableFromMatrix,
+  parseCsvWithQuotesToMatrix,
   classifyAndBuildRecordsFromMatrix,
   extractAllSheetsFromWorkbook,
   detectStructuredFromText

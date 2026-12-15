@@ -366,6 +366,15 @@ async function getDashboardData(req, res) {
         ORDER BY semester_number DESC, start_time ASC
       `, [student.program_code]);
     }
+    const fmtTime12 = (t) => {
+      const m = String(t || '').match(/^(\d{1,2}):(\d{2})/);
+      if (!m) return String(t || '').slice(0, 5);
+      let h = parseInt(m[1], 10);
+      const ap = h >= 12 ? 'PM' : 'AM';
+      if (h === 0) h = 12;
+      else if (h > 12) h -= 12;
+      return `${String(h).padStart(2, '0')}:${m[2]} ${ap}`;
+    };
     const todayClasses = (allProgramTimetable || []).filter(t => t.day_of_week === currentDay);
     const hasUploadedTimetable = (allProgramTimetable || []).length > 0;
 
@@ -423,7 +432,7 @@ async function getDashboardData(req, res) {
             title: 'My Timetable',
             countText: hasUploadedTimetable ? `${todayClasses.length} Classes Today` : 'Not Uploaded',
             subText: hasUploadedTimetable
-              ? (todayClasses.length > 0 ? `Next: ${todayClasses[0].course_code} at ${String(todayClasses[0].start_time || '').slice(0, 5)}` : 'No classes scheduled today')
+              ? (todayClasses.length > 0 ? `Next: ${todayClasses[0].course_code} at ${fmtTime12(todayClasses[0].start_time)}` : `${allProgramTimetable.length} weekly slots scheduled`)
               : 'Timetable not uploaded by Admin yet',
             icon: 'calendar'
           },
@@ -801,6 +810,23 @@ async function getMyTimetable(req, res) {
       `, [student.program_code]);
     }
 
+    if (!timetable || timetable.length === 0) {
+      [timetable] = await db.query(`
+        SELECT * FROM timetable
+        WHERE semester_number = ?
+        ORDER BY
+          CASE day_of_week
+            WHEN 'Monday' THEN 1
+            WHEN 'Tuesday' THEN 2
+            WHEN 'Wednesday' THEN 3
+            WHEN 'Thursday' THEN 4
+            WHEN 'Friday' THEN 5
+            WHEN 'Saturday' THEN 6
+            ELSE 7
+          END, start_time ASC
+      `, [effectiveSemester]);
+    }
+
     const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     const currentDay = days[new Date().getDay()];
 
@@ -809,6 +835,8 @@ async function getMyTimetable(req, res) {
     return res.json({
       success: true,
       currentDay,
+      semesterNumber: timetable[0]?.semester_number || effectiveSemester,
+      programCode: timetable[0]?.program_code || student.program_code,
       todayEventsCount: todayEvents.length,
       todayEvents,
       weeklySchedule: timetable

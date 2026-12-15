@@ -485,7 +485,9 @@ async function confirmUpload(req, res) {
       const missingStudents = [];
       for (const r of recordsList) {
         const tc = (r.course_code || defaultCourse).trim().slice(0, 16);
-        if (tc && !coursesToEnsure.has(tc)) coursesToEnsure.set(tc, { title: tc, ch: tc.endsWith('L') ? 1 : 3 });
+        if (tc && !coursesToEnsure.has(tc)) {
+          coursesToEnsure.set(tc, { title: cleanText(r.course_name || r.course_title || tc).slice(0, 128), ch: tc.endsWith('L') ? 1 : 3 });
+        }
         if (Array.isArray(r.courses)) {
           for (const c of r.courses) {
             const cCode = String(c.course_code || '').trim().slice(0, 16);
@@ -547,6 +549,20 @@ async function confirmUpload(req, res) {
       const resultsBulk = [];
       const semestersBulk = [];
       const slipsBulk = [];
+      const timetableBulk = [];
+      const timetableScopes = new Set();
+
+      const parseTimeToken24h = (token) => {
+        const m = String(token || '').trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+        if (!m) return null;
+        let hh = parseInt(m[1], 10);
+        const mm = m[2];
+        const ss = m[3] || '00';
+        const ampm = m[4] ? m[4].toUpperCase() : '';
+        if (ampm === 'PM' && hh < 12) hh += 12;
+        if (ampm === 'AM' && hh === 12) hh = 0;
+        return `${String(hh).padStart(2, '0')}:${mm}:${ss}`;
+      };
 
       for (const r of recordsList) {
         let studentId = r.student_id;
@@ -586,26 +602,21 @@ async function confirmUpload(req, res) {
           slipsBulk.push([uploadId, studentId || null, regNo || rollNo, sName, fName, rollNo, prog, sem, venue, scheduleStr]);
           savedCount++;
         } else if (type === 'timetable') {
-          const pCode = mapProgramCode(r.program_code || r.program);
-          const sem = parseInt(r.semester_number || r.semester, 10) || semNum || 1;
+          const pCode = mapProgramCode(r.program_code || r.program || parsedExtracted.program_code);
+          const sem = parseInt(r.semester_number || r.semester || parsedExtracted.semester_number, 10) || semNum || 1;
           const day = cleanText(r.day || r.day_of_week || 'Monday').slice(0, 16);
-          const rawTime = String(r.time_slot || r.time || '09:00:00').trim();
-          const timeMatch = rawTime.match(/([0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?)/g) || [];
-          const startTime = (timeMatch[0] && timeMatch[0].length === 5 ? `${timeMatch[0]}:00` : (timeMatch[0] || '09:00:00'));
-          const endTime = (timeMatch[1] && timeMatch[1].length === 5 ? `${timeMatch[1]}:00` : (timeMatch[1] || '10:30:00'));
+          const rawTime = String(r.time_slot || r.time || '09:00 AM - 10:30 AM').trim();
+          const timeMatches = rawTime.match(/\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?/gi) || [];
+          const startTime = parseTimeToken24h(timeMatches[0]) || '09:00:00';
+          const endTime = parseTimeToken24h(timeMatches[1]) || '10:30:00';
           const tCode = (r.course_code || defaultCourse).trim().slice(0, 16);
           const tTitle = cleanText(r.course_name || r.course_title || tCode).slice(0, 128);
-          const tTeacher = cleanText(r.instructor || r.teacher_name || 'Faculty').slice(0, 128);
-          const tRoom = cleanText(r.room || r.venue || 'Room 101').slice(0, 32);
-          try {
-            await db.query(`
-              INSERT INTO timetable (program_code, semester_number, section, day_of_week, start_time, end_time, course_code, course_title, teacher_name, room)
-              VALUES (?, ?, 'A', ?, ?, ?, ?, ?, ?, ?)
-            `, [pCode, sem, day, startTime, endTime, tCode, tTitle, tTeacher, tRoom]);
-            savedCount++;
-          } catch (ttErr) {
-            console.warn('[Admin Portal] Timetable row skipped:', ttErr.message);
-          }
+          const tTeacher = cleanText(r.instructor || r.teacher_name || 'Department Faculty').slice(0, 128);
+          const tRoom = cleanText(r.room || r.venue || 'TBA').slice(0, 32);
+          const tSec = String(r.section || 'A').trim().slice(0, 8) || 'A';
+          timetableScopes.add(`${pCode}:::${sem}`);
+          timetableBulk.push([pCode, sem, tSec, day, startTime, endTime, tCode, tTitle, tTeacher, tRoom]);
+          savedCount++;
         } else if (type === 'attendance') {
           if (!studentId) continue;
           const held = Math.max(1, Math.min(180, Math.round(Number(r.attendance_held) || 28)));
@@ -660,6 +671,24 @@ async function confirmUpload(req, res) {
             ]);
             savedCount++;
           }
+        }
+      }
+
+      // Replace & commit weekly timetable slots cleanly per (program_code, semester_number)
+      if (timetableBulk.length > 0) {
+        for (const scope of timetableScopes) {
+          const [sProg, sSem] = scope.split(':::');
+          try {
+            await db.query('DELETE FROM timetable WHERE program_code = ? AND semester_number = ?', [sProg, Number(sSem)]);
+          } catch (e) {}
+        }
+        for (let i = 0; i < timetableBulk.length; i += 100) {
+          const chunk = timetableBulk.slice(i, i + 100);
+          const ph = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
+          await db.query(`
+            INSERT INTO timetable (program_code, semester_number, section, day_of_week, start_time, end_time, course_code, course_title, teacher_name, room)
+            VALUES ${ph}
+          `, chunk.flat());
         }
       }
 
@@ -766,7 +795,7 @@ async function confirmUpload(req, res) {
       semester_number: semNum,
       records: recordsList
     });
-    await db.query('UPDATE uploads SET status = ?, record_count = ?, extracted_json = ? WHERE id = ?', ['confirmed', savedCount, updatedExtractedJson, uploadId]);
+    await db.query('UPDATE uploads SET status = ?, detected_type = ?, record_count = ?, extracted_json = ? WHERE id = ?', ['confirmed', type, savedCount, updatedExtractedJson, uploadId]);
 
     await logAdminAction(adminUser, 'CONFIRM_UPLOAD', 'uploads', uploadId, `Confirmed upload #${uploadId}: ${savedCount} records committed to database`, req.ip);
 

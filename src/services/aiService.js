@@ -778,6 +778,14 @@ function heuristicDataExtractor(text, instruction, existingStudents = [], course
     }
   }
 
+  // 0b. Weekly Lecture Timetable priority check
+  if (/timetable|time\s*table|weekly\s*(?:lecture\s*)?(?:schedule|shedule)|monday.*tuesday.*wednesday/i.test(`${text}\n${instruction}`)) {
+    const ttRes = detectStructuredFromText(text, '', instruction);
+    if (ttRes && Array.isArray(ttRes.records) && ttRes.records.length > 0) {
+      return ttRes;
+    }
+  }
+
   let detectedType = 'marks';
   if (lowerText.includes('result') || lowerText.includes('marks award') || lowerText.includes(' grade') || lowerText.includes('gpa') || lowerInst.includes('result') || lowerInst.includes('marks')) {
     detectedType = 'marks';
