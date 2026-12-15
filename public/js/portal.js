@@ -28,6 +28,12 @@ window.openView = function (viewName) {
 
   if (!container || !title || !body) return;
 
+  if (viewName === 'timetable') {
+    currentTimetableState = { container: body, data: null, selectedDay: 'all', viewMode: 'cards' };
+  }
+  if (currentStudent) {
+    loadDashboard();
+  }
   container.classList.remove('hidden');
   body.innerHTML = '<div class="flex justify-center p-12"><div class="animate-spin rounded-full h-10 w-10 border-b-2 border-sky-500"></div></div>';
 
@@ -298,7 +304,7 @@ function updateThemeIcon(theme) {
 
 async function checkSession() {
   try {
-    const res = await fetch('/api/student/me');
+    const res = await fetch('/api/student/me', { cache: 'no-store' });
     const data = await res.json();
 
     if (data.authenticated && data.student) {
@@ -363,7 +369,7 @@ function showPortalApp() {
 
 async function loadDashboard() {
   try {
-    const res = await fetch('/api/student/dashboard');
+    const res = await fetch('/api/student/dashboard', { cache: 'no-store' });
     const data = await res.json();
     if (!data.success) throw new Error(data.error);
 
@@ -1046,7 +1052,7 @@ window.filterStudentRegisteredCourses = function (semVal) {
 
 async function loadRegisteredCoursesView(container) {
   try {
-    const res = await fetch('/api/student/registered-courses');
+    const res = await fetch('/api/student/registered-courses', { cache: 'no-store' });
     const data = await res.json();
     if (!data.success) throw new Error(data.error);
 
@@ -1344,7 +1350,7 @@ function renderTimetableContent() {
 
 async function loadTimetableView(container) {
   try {
-    const res = await fetch('/api/student/timetable');
+    const res = await fetch('/api/student/timetable', { cache: 'no-store' });
     const data = await res.json();
     if (!data.success) throw new Error(data.error);
 
@@ -1812,6 +1818,7 @@ function setupEventListeners() {
 
         if (data.success && data.student) {
           currentStudent = data.student;
+          currentTimetableState = { data: null, selectedDay: 'all', viewMode: 'cards' };
           showPortalApp();
           loadDashboard();
         } else {
@@ -1838,13 +1845,26 @@ function setupEventListeners() {
   if (logoutBtn) {
     logoutBtn.addEventListener('click', async () => {
       try {
-        await fetch('/api/student/logout', { method: 'POST' });
+        currentStudent = null;
+        currentTimetableState = { data: null, selectedDay: 'all', viewMode: 'cards' };
+        await fetch('/api/student/logout', { method: 'POST', cache: 'no-store' });
         window.location.reload();
       } catch (e) {
         window.location.reload();
       }
     });
   }
+
+  let lastFocusRefresh = 0;
+  const refreshOnFocus = () => {
+    const now = Date.now();
+    if (currentStudent && (!document.hidden) && now - lastFocusRefresh > 3000) {
+      lastFocusRefresh = now;
+      loadDashboard();
+    }
+  };
+  window.addEventListener('focus', refreshOnFocus);
+  document.addEventListener('visibilitychange', refreshOnFocus);
 
   // Hidden admin shortcut: Ctrl+Shift+A or Alt+A
   window.addEventListener('keydown', (e) => {

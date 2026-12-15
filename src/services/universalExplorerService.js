@@ -454,18 +454,18 @@ function parseWeeklyGridTimetableFromMatrix(cleanRows, contextName = '') {
 
     for (const { colIdx, dayName } of dayCols) {
       const cell = String(r[colIdx] || '').trim();
-      if (!cell || /^(?:free\s*slot|library\s*study|no\s*class|off|n\/a|-+)$/i.test(cell)) {
+      if (!cell || /^(?:free\b|library\s*study|no\s+(?:class|lecture|afternoon|lab)\b|off\b|n\/a\b|-+|tba\b|none\b)/i.test(cell)) {
         continue;
       }
 
-      // Extract bracketed annotation e.g. "[Theory Lecture | Room CS-102]" or "[AI & DS Lab 2]"
+      // Extract bracketed annotation e.g. "[Theory Lecture | Room CS-102]" or "[Lab (Practical) | Networks Lab 3]"
       let bracketText = '';
       const bracketMatch = cell.match(/\[([^\]]+)\]/);
       if (bracketMatch) {
         bracketText = bracketMatch[1].trim();
       }
       const mainText = cell.replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
-      if (!mainText || /^(?:free\s*slot|library|break|lunch)/i.test(mainText)) continue;
+      if (!mainText || /^(?:free\b|library\b|break\b|lunch\b|no\s+(?:class|lecture|afternoon|lab)\b)/i.test(mainText)) continue;
 
       let courseCode = '';
       let courseTitle = mainText;
@@ -480,10 +480,12 @@ function parseWeeklyGridTimetableFromMatrix(cleanRows, contextName = '') {
 
       let room = 'TBA';
       let instructor = periodLabel || 'Department Faculty';
+      const isGenericType = (p) => /^(?:lab\s*\(practical\)|practical\s*lab|theory\s*lecture|tutorial.*|project\s*\/?\s*supervision|lecture)$/i.test(String(p || '').trim());
+      const isLocation = (p) => /room|hall|lab|block|auditorium|center|campus|cs-\d+/i.test(String(p || '').trim());
       if (bracketText) {
         const parts = bracketText.split('|').map(p => p.trim()).filter(Boolean);
         if (parts.length >= 2) {
-          const roomPart = parts.find(p => /room|hall|lab|block|auditorium|center|campus|cs-\d+/i.test(p));
+          const roomPart = parts.find(p => !isGenericType(p) && isLocation(p)) || parts.find(p => isLocation(p));
           if (roomPart) {
             room = roomPart;
             instructor = parts.filter(p => p !== roomPart).join(' / ') || instructor;
@@ -492,7 +494,7 @@ function parseWeeklyGridTimetableFromMatrix(cleanRows, contextName = '') {
             room = parts[1];
           }
         } else if (parts.length === 1) {
-          if (/room|hall|lab|block|auditorium|center|cs-\d+/i.test(parts[0])) {
+          if (!isGenericType(parts[0]) && isLocation(parts[0])) {
             room = parts[0];
           } else {
             instructor = parts[0];

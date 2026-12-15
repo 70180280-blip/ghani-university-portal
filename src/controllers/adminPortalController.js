@@ -481,11 +481,11 @@ async function confirmUpload(req, res) {
       // Pre-ensure missing students and courses for marks/attendance/slips
       const coursesToEnsure = new Map();
       const defaultCourse = (course || 'CS101').trim().slice(0, 16);
-      if (defaultCourse) coursesToEnsure.set(defaultCourse, { title: defaultCourse, ch: 3 });
+      if (defaultCourse && type !== 'timetable') coursesToEnsure.set(defaultCourse, { title: defaultCourse, ch: 3 });
 
       const missingStudents = [];
       for (const r of recordsList) {
-        const tc = (r.course_code || defaultCourse).trim().slice(0, 16);
+        const tc = (r.course_code || (type === 'timetable' ? '' : defaultCourse)).trim().slice(0, 16);
         if (tc && !coursesToEnsure.has(tc)) {
           coursesToEnsure.set(tc, { title: cleanText(r.course_name || r.course_title || tc).slice(0, 128), ch: tc.endsWith('L') ? 1 : 3 });
         }
@@ -808,8 +808,9 @@ async function confirmUpload(req, res) {
     const updatedExtractedJson = JSON.stringify({
       ...parsedExtracted,
       detected_type: type,
-      course_code: course,
+      course_code: type === 'timetable' ? null : course,
       semester_number: semNum,
+      batch: parsedExtracted.batch || extractBatchFromText(uploads[0]?.instruction, uploads[0]?.original_filename, parsedExtracted.summary) || null,
       records: recordsList
     });
     await db.query('UPDATE uploads SET status = ?, detected_type = ?, record_count = ?, extracted_json = ? WHERE id = ?', ['confirmed', type, savedCount, updatedExtractedJson, uploadId]);

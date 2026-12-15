@@ -96,7 +96,13 @@ app.use(express.static(path.join(__dirname, 'public'), {
 app.use('/sample_uploads', express.static(path.join(__dirname, 'sample_uploads')));
 app.use('/uploads', express.static(path.join(__dirname, 'public', 'uploads')));
 
-// 5. API Routes
+// 5. API Routes (Strict No-Cache for live real-time student & admin updates)
+app.use('/api', (req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  next();
+});
 app.use('/api/student', studentRoutes);
 app.use('/api/admin', adminRoutes);
 
