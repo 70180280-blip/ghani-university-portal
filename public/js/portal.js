@@ -21,7 +21,7 @@ let currentAttendanceData = null;
 // TOP-LEVEL GLOBAL FUNCTIONS (Immediately accessible to all inline onclick handlers)
 // ============================================================================
 
-window.openView = function(viewName) {
+window.openView = function (viewName) {
   const container = document.getElementById('view-modal-container');
   const title = document.getElementById('view-modal-title');
   const body = document.getElementById('view-modal-body');
@@ -79,20 +79,20 @@ window.openView = function(viewName) {
   }
 };
 
-window.closeViewModal = function() {
+window.closeViewModal = function () {
   const container = document.getElementById('view-modal-container');
   if (container) container.classList.add('hidden');
   if (sgpaChartInstance) {
-    try { sgpaChartInstance.destroy(); } catch (e) {}
+    try { sgpaChartInstance.destroy(); } catch (e) { }
     sgpaChartInstance = null;
   }
   if (attendanceChartInstance) {
-    try { attendanceChartInstance.destroy(); } catch (e) {}
+    try { attendanceChartInstance.destroy(); } catch (e) { }
     attendanceChartInstance = null;
   }
 };
 
-window.quickFillStudent = function(reg, name, father) {
+window.quickFillStudent = function (reg, name, father) {
   const regInput = document.getElementById('login-reg-no');
   const nameInput = document.getElementById('login-student-name');
   const fatherInput = document.getElementById('login-father-name');
@@ -110,7 +110,7 @@ window.quickFillStudent = function(reg, name, father) {
 
 // Quick prompt helper retired.
 
-window.runWhatIfSimulation = async function() {
+window.runWhatIfSimulation = async function () {
   const selects = document.querySelectorAll('.sim-grade');
   const simulatedCourses = Array.from(selects).map(s => ({
     courseCode: s.dataset.code,
@@ -154,7 +154,7 @@ window.runWhatIfSimulation = async function() {
   }
 };
 
-window.handleSendAiMessage = async function(e) {
+window.handleSendAiMessage = async function (e) {
   if (e && e.preventDefault) e.preventDefault();
   const input = document.getElementById('ai-chat-input');
   const message = input ? input.value.trim() : '';
@@ -443,7 +443,7 @@ async function loadDashboard() {
 
 window.__currentStudentResults = null;
 
-window.loadFilteredSemesterResult = function() {
+window.loadFilteredSemesterResult = function () {
   const yearSelect = document.getElementById('result-filter-year');
   const sessionSelect = document.getElementById('result-filter-session');
   const outContainer = document.getElementById('filtered-result-container');
@@ -938,11 +938,16 @@ async function loadTranscriptView(container) {
         </div>
 
         <div class="p-8 rounded-xl bg-white text-slate-900 shadow-xl border border-slate-300 font-sans printable-document">
-          <div class="text-center border-b-2 border-slate-900 pb-4">
-            <h2 class="text-xl font-black text-[#003050] uppercase">${data.university.name}</h2>
-            <p class="text-xs font-bold text-[#C89028]">OFFICE OF THE CONTROLLER OF EXAMINATIONS</p>
-            <p class="text-[10px] text-slate-600">${data.university.city} | ${data.university.address}</p>
-            <div class="mt-2 py-1 bg-[#003050] text-white font-bold text-xs uppercase tracking-wide">
+          <div class="relative text-center border-b-2 border-slate-900 pb-4">
+            <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+              <img src="/images/logo.png?v=20261215_crest" alt="Ghani University Crest" class="h-14 w-14 object-contain shrink-0" />
+              <div class="text-center sm:text-left">
+                <h2 class="text-xl font-black text-[#003050] uppercase">${data.university.name}</h2>
+                <p class="text-xs font-bold text-[#C89028]">OFFICE OF THE CONTROLLER OF EXAMINATIONS</p>
+                <p class="text-[10px] text-slate-600">${data.university.city} | ${data.university.address}</p>
+              </div>
+            </div>
+            <div class="mt-3 py-1 bg-[#003050] text-white font-bold text-xs uppercase tracking-wide">
               Official Interim Academic Transcript
             </div>
           </div>
@@ -1026,7 +1031,7 @@ async function loadTranscriptView(container) {
   }
 }
 
-window.filterStudentRegisteredCourses = function(semVal) {
+window.filterStudentRegisteredCourses = function (semVal) {
   document.querySelectorAll('.reg-course-card').forEach(el => {
     const cSem = el.getAttribute('data-course-sem');
     el.style.display = (!semVal || semVal === 'all' || cSem === String(semVal)) ? '' : 'none';
@@ -1088,9 +1093,9 @@ async function loadRegisteredCoursesView(container) {
             All Semesters (${data.courses.length})
           </button>
           ${semesters.map(sem => {
-            const cnt = data.courses.filter(c => (Number(c.semester_number) || 1) === sem).length;
-            return `<button type="button" data-sem-btn="${sem}" onclick="window.filterStudentRegisteredCourses(${sem})" class="reg-sem-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700 hover:border-slate-500 transition">Sem ${sem} (${cnt})</button>`;
-          }).join('')}
+      const cnt = data.courses.filter(c => (Number(c.semester_number) || 1) === sem).length;
+      return `<button type="button" data-sem-btn="${sem}" onclick="window.filterStudentRegisteredCourses(${sem})" class="reg-sem-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700 hover:border-slate-500 transition">Sem ${sem} (${cnt})</button>`;
+    }).join('')}
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1119,8 +1124,8 @@ async function loadRegisteredCoursesView(container) {
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               ${hasGrade
-                ? `<span class="px-2 py-0.5 text-xs font-bold bg-emerald-500/20 text-emerald-300 rounded border border-emerald-500/30">Grade ${escapeHtml(c.grade)}</span>`
-                : `<span class="px-2 py-0.5 text-[11px] font-bold bg-amber-500/20 text-amber-300 rounded border border-amber-500/30">${escapeHtml(c.source_type || 'Active')}</span>`}
+          ? `<span class="px-2 py-0.5 text-xs font-bold bg-emerald-500/20 text-emerald-300 rounded border border-emerald-500/30">Grade ${escapeHtml(c.grade)}</span>`
+          : `<span class="px-2 py-0.5 text-[11px] font-bold bg-amber-500/20 text-amber-300 rounded border border-amber-500/30">${escapeHtml(c.source_type || 'Active')}</span>`}
               <span class="px-2 py-0.5 text-xs font-semibold bg-slate-700 text-slate-200 rounded">${ch} CH</span>
             </div>
           </div>
@@ -1384,10 +1389,13 @@ async function loadAdmitCardView(container) {
         </div>
 
         <div class="p-6 sm:p-8 rounded-xl bg-white text-slate-900 shadow-xl border border-slate-300 font-sans printable-document">
-          <div class="text-center border-b-2 border-[#003050] pb-3">
-            <h2 class="text-xl font-black text-[#003050] uppercase">Ghani University</h2>
-            <p class="text-xs font-bold text-[#B88010] tracking-wide">CONTROLLER OF EXAMINATIONS - OFFICIAL EXAM HALL SLIP</p>
-            <p class="text-[11px] text-slate-600 mt-0.5">${escapeHtml(data.examCenter || 'Sheikhupura Campus - Examination Hall')}</p>
+          <div class="border-b-2 border-[#003050] pb-3 flex flex-col sm:flex-row items-center justify-center gap-3">
+            <img src="/images/logo.png?v=20261215_crest" alt="Ghani University Crest" class="h-14 w-14 object-contain shrink-0" />
+            <div class="text-center sm:text-left">
+              <h2 class="text-xl font-black text-[#003050] uppercase">Ghani University</h2>
+              <p class="text-xs font-bold text-[#B88010] tracking-wide">CONTROLLER OF EXAMINATIONS - OFFICIAL EXAM HALL SLIP</p>
+              <p class="text-[11px] text-slate-600 mt-0.5">${escapeHtml(data.examCenter || 'Sheikhupura Campus - Examination Hall')}</p>
+            </div>
           </div>
 
           <div class="flex flex-wrap sm:flex-nowrap justify-between items-start gap-4 my-4 p-4 bg-slate-50 border border-slate-200 rounded-lg text-xs">
@@ -1419,14 +1427,14 @@ async function loadAdmitCardView(container) {
               <tbody class="divide-y divide-slate-200">
       `;
 
-      (data.examSchedule || []).forEach(item => {
-        const startRaw = item.start_time ? String(item.start_time).trim() : '';
-        const endRaw = item.end_time ? String(item.end_time).trim() : '';
-        const timeDisplay = endRaw
-          ? `${startRaw.slice(0, 5)} - ${endRaw.slice(0, 5)}`
-          : (startRaw || 'TBA');
-        const roomDisplay = item.room || data.examCenter || 'Examination Hall';
-        html += `
+    (data.examSchedule || []).forEach(item => {
+      const startRaw = item.start_time ? String(item.start_time).trim() : '';
+      const endRaw = item.end_time ? String(item.end_time).trim() : '';
+      const timeDisplay = endRaw
+        ? `${startRaw.slice(0, 5)} - ${endRaw.slice(0, 5)}`
+        : (startRaw || 'TBA');
+      const roomDisplay = item.room || data.examCenter || 'Examination Hall';
+      html += `
           <tr class="hover:bg-slate-50">
             <td class="py-2 px-3 font-bold text-[#003050] font-mono">${escapeHtml(item.course_code || '')}</td>
             <td class="py-2 px-3">${escapeHtml(item.course_title || '')}</td>
@@ -1436,9 +1444,9 @@ async function loadAdmitCardView(container) {
             <td class="py-2 px-3 font-semibold text-[#003050]">${escapeHtml(roomDisplay)}</td>
           </tr>
         `;
-      });
+    });
 
-      html += `</tbody></table></div></div></div>`;
+    html += `</tbody></table></div></div></div>`;
     container.innerHTML = html;
   } catch (err) {
     container.innerHTML = `<div class="p-6 text-red-400 text-xs">Failed to load admit card: ${escapeHtml(err.message)}</div>`;
@@ -1465,7 +1473,7 @@ async function loadAcademicCalendarView(container) {
       const cols = data.columns && data.columns.length
         ? data.columns
         : Object.keys(data.events[0]).filter(k => !['flags', 'needsReview', 'hasErrors', 'student_id', '_row_index', 'confidence'].includes(k))
-            .map(k => ({ key: k, label: k.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) }));
+          .map(k => ({ key: k, label: k.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) }));
       container.innerHTML = `
         <div class="space-y-4">
           <div class="p-3 rounded-xl bg-slate-800/60 border border-slate-700 text-xs text-slate-300 flex justify-between items-center">

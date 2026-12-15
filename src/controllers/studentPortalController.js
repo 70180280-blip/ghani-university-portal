@@ -86,7 +86,7 @@ async function resolveEffectiveSemesterAndCourses(student, semesterList = [], ad
   try {
     const [catalog] = await db.query('SELECT code, title, credit_hours, lecture_hours, lab_hours, department FROM courses');
     catalogMap = new Map((catalog || []).map(c => [String(c.code || '').toUpperCase().trim(), c]));
-  } catch (e) {}
+  } catch (e) { }
 
   const merged = new Map();
   const upsertCourse = (semNum, rawCode, entry) => {
@@ -142,7 +142,7 @@ async function resolveEffectiveSemesterAndCourses(student, semesterList = [], ad
             source_type: 'Exam Hall Slip'
           });
         }
-      } catch (e) {}
+      } catch (e) { }
     }
   }
 
@@ -167,7 +167,7 @@ async function resolveEffectiveSemesterAndCourses(student, semesterList = [], ad
         source_type: 'Enrolled'
       });
     }
-  } catch (e) {}
+  } catch (e) { }
 
   // 4. Fallback: Timetable courses if nothing else exists yet
   if (merged.size === 0) {
@@ -194,7 +194,7 @@ async function resolveEffectiveSemesterAndCourses(student, semesterList = [], ad
           source_type: 'Timetable'
         });
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   const registeredCourses = Array.from(merged.values()).sort((a, b) => {
@@ -1080,7 +1080,7 @@ async function getAcademicCalendar(req, res) {
 
     if (calUploads && calUploads.length > 0) {
       let parsed = {};
-      try { parsed = JSON.parse(calUploads[0].extracted_json || '{}'); } catch (e) {}
+      try { parsed = JSON.parse(calUploads[0].extracted_json || '{}'); } catch (e) { }
       const events = Array.isArray(parsed.records) ? parsed.records : [];
       return res.json({
         success: true,

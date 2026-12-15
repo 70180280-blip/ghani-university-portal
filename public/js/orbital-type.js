@@ -28,6 +28,10 @@
       this.baseFontSize = options.fontSize || 14.5;
       this.centerEmblem = options.centerEmblem !== false;
 
+      // Preload Official University Crest Logo for center globe medallion
+      this.logoImage = new Image();
+      this.logoImage.src = '/images/logo.png?v=20261215_crest';
+
       // Earth / Desk Globe 23.4° Axial Tilt (leaning to upper-right)
       this.axialTilt = (-23.4 * Math.PI) / 180;
       this.cosTilt = Math.cos(this.axialTilt);
@@ -413,24 +417,47 @@
         this.ctx.restore();
       });
 
-      // 5. Draw Center University Emblem in the core of the globe
+      // 5. Draw Center University Crest Emblem in the core of the globe
       if (this.centerEmblem) {
         this.ctx.save();
-        this.ctx.textAlign = 'center';
-        this.ctx.textBaseline = 'middle';
+        if (this.logoImage && this.logoImage.complete && this.logoImage.naturalWidth > 0) {
+          const badgeR = 30;
+          this.ctx.beginPath();
+          this.ctx.arc(this.centerX, this.centerY, badgeR, 0, Math.PI * 2);
+          this.ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+          this.ctx.shadowColor = isLight ? 'rgba(0, 48, 80, 0.25)' : 'rgba(232, 192, 104, 0.75)';
+          this.ctx.shadowBlur = 14;
+          this.ctx.fill();
+          this.ctx.lineWidth = 2;
+          this.ctx.strokeStyle = '#C89028';
+          this.ctx.stroke();
 
-        // Luminous GU Core Text
-        this.ctx.font = '900 24px "Inter", sans-serif';
-        this.ctx.fillStyle = isLight ? '#003050' : 'rgba(255, 255, 255, 0.96)';
-        this.ctx.shadowColor = isLight ? 'rgba(255, 255, 255, 0.85)' : 'rgba(232, 192, 104, 0.95)';
-        this.ctx.shadowBlur = isLight ? 10 : 16;
-        this.ctx.fillText('GU', this.centerX, this.centerY - 2);
+          this.ctx.shadowBlur = 0;
+          const imgSize = 46;
+          this.ctx.drawImage(
+            this.logoImage,
+            this.centerX - imgSize / 2,
+            this.centerY - imgSize / 2,
+            imgSize,
+            imgSize
+          );
+        } else {
+          this.ctx.textAlign = 'center';
+          this.ctx.textBaseline = 'middle';
 
-        // Core Subtitle
-        this.ctx.font = '800 9px "Inter", sans-serif';
-        this.ctx.fillStyle = isLight ? '#B88010' : '#E8C068';
-        this.ctx.shadowBlur = isLight ? 4 : 6;
-        this.ctx.fillText('EST. 2026', this.centerX, this.centerY + 16);
+          // Luminous GU Core Text fallback while crest loads
+          this.ctx.font = '900 24px "Inter", sans-serif';
+          this.ctx.fillStyle = isLight ? '#003050' : 'rgba(255, 255, 255, 0.96)';
+          this.ctx.shadowColor = isLight ? 'rgba(255, 255, 255, 0.85)' : 'rgba(232, 192, 104, 0.95)';
+          this.ctx.shadowBlur = isLight ? 10 : 16;
+          this.ctx.fillText('GU', this.centerX, this.centerY - 2);
+
+          // Core Subtitle
+          this.ctx.font = '800 9px "Inter", sans-serif';
+          this.ctx.fillStyle = isLight ? '#B88010' : '#E8C068';
+          this.ctx.shadowBlur = isLight ? 4 : 6;
+          this.ctx.fillText('EST. 2026', this.centerX, this.centerY + 16);
+        }
         this.ctx.restore();
       }
     }
