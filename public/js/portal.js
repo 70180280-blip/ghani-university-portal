@@ -1175,6 +1175,173 @@ function formatSqlTime12h(t) {
   return `${String(h).padStart(2, '0')}:${m[2]} ${ap}`;
 }
 
+let currentTimetableState = {
+  data: null,
+  selectedDay: 'all',
+  viewMode: 'cards'
+};
+
+window.setStudentTimetableDay = function(dayKey) {
+  currentTimetableState.selectedDay = dayKey || 'all';
+  renderTimetableContent();
+};
+
+window.setStudentTimetableMode = function(mode) {
+  currentTimetableState.viewMode = mode === 'matrix' ? 'matrix' : 'cards';
+  renderTimetableContent();
+};
+
+function renderTimetableContent() {
+  const container = currentTimetableState.container;
+  const data = currentTimetableState.data;
+  if (!container || !data) return;
+
+  const dayOrder = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const byDay = new Map();
+  dayOrder.forEach(d => byDay.set(d, []));
+  (data.weeklySchedule || []).forEach(slot => {
+    const d = slot.day_of_week || 'Monday';
+    if (!byDay.has(d)) byDay.set(d, []);
+    byDay.get(d).push(slot);
+  });
+  const activeDays = Array.from(byDay.entries()).filter(([, arr]) => arr.length > 0);
+  const selectedDay = currentTimetableState.selectedDay;
+  const viewMode = currentTimetableState.viewMode;
+
+  const visibleDays = selectedDay === 'all'
+    ? activeDays
+    : activeDays.filter(([d]) => d === selectedDay);
+
+  let html = `
+    <div class="space-y-4">
+      <div class="p-4 rounded-xl bg-slate-800/80 border border-[#E6B956]/40 flex flex-wrap justify-between items-center gap-3">
+        <div>
+          <h4 class="font-bold text-[#E6B956]">Today is ${escapeHtml(data.currentDay)} • ${escapeHtml(data.programCode || 'BSCS')} Semester ${escapeHtml(String(data.semesterNumber || ''))}</h4>
+          <p class="text-xs text-slate-300 mt-0.5">${data.todayEventsCount} scheduled lecture/lab(s) today • ${data.weeklySchedule.length} total weekly slots</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 no-print">
+          <button type="button" onclick="window.setStudentTimetableMode('cards')" class="px-3 py-1.5 rounded-lg text-xs font-bold border transition ${viewMode === 'cards' ? 'bg-[#1B2C46] text-white border-[#E6B956]/70' : 'bg-slate-800 text-slate-300 border-slate-700'}">
+            Daily Cards
+          </button>
+          <button type="button" onclick="window.setStudentTimetableMode('matrix')" class="px-3 py-1.5 rounded-lg text-xs font-bold border transition ${viewMode === 'matrix' ? 'bg-[#621E2B] text-white border-[#E6B956]/70' : 'bg-slate-800 text-slate-300 border-slate-700'}">
+            Weekly Matrix
+          </button>
+          <button type="button" onclick="window.print()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">
+            🖨️ Print
+          </button>
+        </div>
+      </div>
+
+      ${viewMode === 'cards' ? `
+        <div class="flex flex-wrap items-center gap-1.5 no-print">
+          <button type="button" onclick="window.setStudentTimetableDay('all')" class="px-3 py-1.5 rounded-lg text-xs font-bold border transition ${selectedDay === 'all' ? 'bg-[#1B2C46] text-white border-[#E6B956]/70' : 'bg-slate-800 text-slate-300 border-slate-700 hover:border-slate-500'}">
+            All Week (${data.weeklySchedule.length})
+          </button>
+          ${activeDays.map(([day, slots]) => {
+            const isToday = day === data.currentDay;
+            const isActive = selectedDay === day;
+            return `
+              <button type="button" onclick="window.setStudentTimetableDay('${escapeHtml(day)}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border transition ${isActive ? 'bg-[#621E2B] text-white border-[#E6B956]/70' : 'bg-slate-800 text-slate-300 border-slate-700 hover:border-slate-500'}">
+                ${escapeHtml(day.slice(0, 3))}${isToday ? ' ★' : ''} (${slots.length})
+              </button>
+            `;
+          }).join('')}
+        </div>
+      ` : ''}
+  `;
+
+  if (viewMode === 'matrix') {
+    const timeKeySet = new Map();
+    data.weeklySchedule.forEach(s => {
+      const k = `${s.start_time || ''}|${s.end_time || ''}`;
+      if (!timeKeySet.has(k)) {
+        const st = s.start_time ? formatSqlTime12h(s.start_time) : '';
+        const en = s.end_time ? formatSqlTime12h(s.end_time) : '';
+        timeKeySet.set(k, {
+          sortKey: String(s.start_time || '09:00:00'),
+          label: st && en ? `${st} – ${en}` : (st || s.time_slot || 'TBA')
+        });
+      }
+    });
+    const sortedSlots = Array.from(timeKeySet.entries()).sort((a, b) => a[1].sortKey.localeCompare(b[1].sortKey));
+
+    html += `
+      <div class="rounded-xl border border-slate-700 overflow-x-auto bg-slate-800/40 printable-document">
+        <table class="timetable-matrix-table w-full text-left text-xs text-slate-300">
+          <thead class="bg-slate-900 text-slate-300 font-bold border-b border-slate-700">
+            <tr>
+              <th class="py-2.5 px-3">Time Slot</th>
+              ${activeDays.map(([day]) => `<th class="py-2.5 px-3 ${day === data.currentDay ? 'text-[#E6B956]' : ''}">${escapeHtml(day)}${day === data.currentDay ? ' (Today)' : ''}</th>`).join('')}
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-700/60">
+            ${sortedSlots.map(([tKey, meta]) => `
+              <tr>
+                <td class="py-3 px-3 font-bold text-[#E6B956] whitespace-nowrap">${escapeHtml(meta.label)}</td>
+                ${activeDays.map(([day, slots]) => {
+                  const hit = slots.find(s => `${s.start_time || ''}|${s.end_time || ''}` === tKey);
+                  if (!hit) return `<td class="py-3 px-3 text-slate-500 text-[11px] italic">Free / Self-Study</td>`;
+                  return `
+                    <td class="py-2.5 px-3">
+                      <div class="p-2 rounded-lg bg-slate-900 border border-slate-700/70 space-y-0.5">
+                        <div class="font-mono font-bold text-[#E6B956] text-[11px]">${escapeHtml(hit.course_code || '')}</div>
+                        <div class="font-semibold text-white text-xs leading-snug">${escapeHtml(hit.course_title || '')}</div>
+                        <div class="text-[11px] text-emerald-300 font-semibold">${escapeHtml(hit.room || 'TBA')}</div>
+                        <div class="text-[10px] text-slate-400">${escapeHtml(hit.teacher_name || '')}</div>
+                      </div>
+                    </td>
+                  `;
+                }).join('')}
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  } else {
+    html += `
+      <div class="grid grid-cols-1 md:grid-cols-2 ${selectedDay === 'all' ? 'lg:grid-cols-3' : ''} gap-4 printable-document">
+        ${visibleDays.length === 0
+          ? `<div class="col-span-full p-6 text-center text-slate-400 text-xs">No classes scheduled for ${escapeHtml(selectedDay)}.</div>`
+          : visibleDays.map(([day, slots]) => {
+              const isToday = day === data.currentDay;
+              return `
+                <div class="p-4 rounded-xl bg-slate-800/50 border ${isToday ? 'border-[#E6B956] shadow-lg' : 'border-slate-700'} space-y-3">
+                  <div class="flex justify-between items-center pb-2 border-b border-slate-700/70">
+                    <span class="text-sm font-black ${isToday ? 'text-[#E6B956]' : 'text-white'}">${escapeHtml(day)}${isToday ? ' (Today)' : ''}</span>
+                    <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-200">${slots.length} Slot${slots.length > 1 ? 's' : ''}</span>
+                  </div>
+                  <div class="space-y-2.5">
+                    ${slots.map(s => {
+                      const st = s.start_time ? formatSqlTime12h(s.start_time) : '';
+                      const en = s.end_time ? formatSqlTime12h(s.end_time) : '';
+                      const timeStr = st && en ? `${st} – ${en}` : (st || s.time_slot || 'TBA');
+                      return `
+                        <div class="p-3 rounded-lg bg-slate-900 border border-slate-700/70 space-y-1 text-xs">
+                          <div class="flex justify-between items-center gap-2">
+                            <span class="font-mono font-bold text-[#E6B956]">${escapeHtml(s.course_code || '')}</span>
+                            <span class="text-[11px] font-semibold text-sky-300">${escapeHtml(timeStr)}</span>
+                          </div>
+                          <p class="font-bold text-white leading-snug">${escapeHtml(s.course_title || '')}</p>
+                          <div class="flex justify-between items-center text-[11px] text-slate-400 pt-0.5">
+                            <span>${escapeHtml(s.teacher_name || 'Faculty')}</span>
+                            <span class="font-semibold text-emerald-300">${escapeHtml(s.room || 'TBA')}</span>
+                          </div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+      </div>
+    `;
+  }
+
+  html += `</div>`;
+  container.innerHTML = html;
+}
+
 async function loadTimetableView(container) {
   try {
     const res = await fetch('/api/student/timetable');
@@ -1186,92 +1353,13 @@ async function loadTimetableView(container) {
       return;
     }
 
-    const dayOrder = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-    const byDay = new Map();
-    dayOrder.forEach(d => byDay.set(d, []));
-    data.weeklySchedule.forEach(slot => {
-      const d = slot.day_of_week || 'Monday';
-      if (!byDay.has(d)) byDay.set(d, []);
-      byDay.get(d).push(slot);
-    });
-    const activeDays = Array.from(byDay.entries()).filter(([, arr]) => arr.length > 0);
-
-    let html = `
-      <div class="space-y-6">
-        <div class="p-4 rounded-xl bg-slate-800/70 border border-[#E6B956]/40 flex flex-wrap justify-between items-center gap-3">
-          <div>
-            <h4 class="font-bold text-[#E6B956]">Today is ${escapeHtml(data.currentDay)} • ${escapeHtml(data.programCode || 'BSCS')} Semester ${escapeHtml(String(data.semesterNumber || ''))}</h4>
-            <p class="text-xs text-slate-300 mt-0.5">${data.todayEventsCount} scheduled lecture/lab(s) today • ${data.weeklySchedule.length} total weekly slots</p>
-          </div>
-          <span class="px-3 py-1 rounded-lg bg-[#621E2B]/30 text-[#E8C676] border border-[#E6B956]/40 text-xs font-bold">Monday – Friday Weekly Schedule</span>
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          ${activeDays.map(([day, slots]) => {
-            const isToday = day === data.currentDay;
-            return `
-              <div class="p-4 rounded-xl bg-slate-800/50 border ${isToday ? 'border-[#E6B956] shadow-lg' : 'border-slate-700'} space-y-3">
-                <div class="flex justify-between items-center pb-2 border-b border-slate-700/70">
-                  <span class="text-sm font-black ${isToday ? 'text-[#E6B956]' : 'text-white'}">${escapeHtml(day)}${isToday ? ' (Today)' : ''}</span>
-                  <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-slate-700 text-slate-200">${slots.length} Slot${slots.length > 1 ? 's' : ''}</span>
-                </div>
-                <div class="space-y-2.5">
-                  ${slots.map(s => {
-                    const st = s.start_time ? formatSqlTime12h(s.start_time) : '';
-                    const en = s.end_time ? formatSqlTime12h(s.end_time) : '';
-                    const timeStr = st && en ? `${st} – ${en}` : (st || s.time_slot || 'TBA');
-                    return `
-                      <div class="p-2.5 rounded-lg bg-slate-900/70 border border-slate-700/60 space-y-1 text-xs">
-                        <div class="flex justify-between items-center gap-2">
-                          <span class="font-mono font-bold text-[#E6B956]">${escapeHtml(s.course_code || '')}</span>
-                          <span class="text-[11px] font-semibold text-sky-300">${escapeHtml(timeStr)}</span>
-                        </div>
-                        <p class="font-bold text-white leading-snug">${escapeHtml(s.course_title || '')}</p>
-                        <div class="flex justify-between items-center text-[11px] text-slate-400 pt-0.5">
-                          <span>${escapeHtml(s.teacher_name || 'Faculty')}</span>
-                          <span class="font-semibold text-emerald-300">${escapeHtml(s.room || 'TBA')}</span>
-                        </div>
-                      </div>
-                    `;
-                  }).join('')}
-                </div>
-              </div>
-            `;
-          }).join('')}
-        </div>
-
-        <div class="rounded-xl border border-slate-700 overflow-x-auto bg-slate-800/40">
-          <table class="w-full text-left text-xs text-slate-300">
-            <thead class="bg-slate-900/60 text-slate-400 font-semibold border-b border-slate-700">
-              <tr>
-                <th class="py-2.5 px-3">Day</th>
-                <th class="py-2.5 px-3">Time</th>
-                <th class="py-2.5 px-3">Course</th>
-                <th class="py-2.5 px-3">Session / Instructor</th>
-                <th class="py-2.5 px-3">Room / Lab</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-700/50">
-    `;
-
-    data.weeklySchedule.forEach(slot => {
-      const isToday = slot.day_of_week === data.currentDay;
-      const startLabel = slot.start_time ? formatSqlTime12h(slot.start_time) : '';
-      const endLabel = slot.end_time ? formatSqlTime12h(slot.end_time) : '';
-      const timeRange = startLabel && endLabel ? `${startLabel} – ${endLabel}` : (startLabel || slot.time_slot || 'TBA');
-      html += `
-        <tr class="${isToday ? 'bg-sky-500/10 font-medium' : 'hover:bg-slate-700/20'}">
-          <td class="py-2.5 px-3 font-bold ${isToday ? 'text-[#E6B956]' : 'text-slate-200'}">${escapeHtml(slot.day_of_week || '')}</td>
-          <td class="py-2.5 px-3 text-slate-300 whitespace-nowrap">${escapeHtml(timeRange)}</td>
-          <td class="py-2.5 px-3 font-semibold text-slate-200">${escapeHtml(slot.course_code || '')} - ${escapeHtml(slot.course_title || '')}</td>
-          <td class="py-2.5 px-3 text-slate-400">${escapeHtml(slot.teacher_name || 'Faculty')}</td>
-          <td class="py-2.5 px-3 text-amber-300 font-semibold">${escapeHtml(slot.room || 'TBA')}</td>
-        </tr>
-      `;
-    });
-
-    html += `</tbody></table></div></div>`;
-    container.innerHTML = html;
+    currentTimetableState = {
+      container,
+      data,
+      selectedDay: 'all',
+      viewMode: 'cards'
+    };
+    renderTimetableContent();
   } catch (err) {
     container.innerHTML = `<div class="p-6 text-red-400 text-xs">Failed to load timetable: ${escapeHtml(err.message)}</div>`;
   }

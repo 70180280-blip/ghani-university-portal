@@ -832,6 +832,34 @@ async function deleteUpload(req, res) {
     // 4. Remove exam slips created by this upload
     await db.query('DELETE FROM exam_hall_slips WHERE upload_id = ?', [id]);
 
+    // 4b. If this upload was a weekly timetable, remove affected timetable slots unless another confirmed timetable covers them
+    if (String(upload.detected_type || '').toLowerCase() === 'timetable') {
+      try {
+        const [remainingTt] = await db.query(
+          "SELECT id FROM uploads WHERE id != ? AND status = 'confirmed' AND detected_type = 'timetable'",
+          [id]
+        );
+        if (!remainingTt || remainingTt.length === 0) {
+          await db.query('DELETE FROM timetable');
+        } else {
+          const parsed = JSON.parse(upload.extracted_json || '{}');
+          const list = Array.isArray(parsed) ? parsed : (parsed.records || []);
+          const scopes = new Set();
+          for (const item of list) {
+            const p = String(item.program_code || parsed.program_code || 'BSCS').trim().toUpperCase().slice(0, 16);
+            const s = parseInt(item.semester_number || item.semester || parsed.semester_number, 10);
+            if (p && s) scopes.add(`${p}:::${s}`);
+          }
+          for (const sc of scopes) {
+            const [p, s] = sc.split(':::');
+            await db.query('DELETE FROM timetable WHERE program_code = ? AND semester_number = ?', [p, Number(s)]);
+          }
+        }
+      } catch (ttDelErr) {
+        console.warn('Timetable cleanup warning:', ttDelErr.message);
+      }
+    }
+
     // 5. If this was a student roster upload, clean up students that have no other results or attendance
     if (upload.detected_type === 'students' || upload.detected_type === 'student_list') {
       try {

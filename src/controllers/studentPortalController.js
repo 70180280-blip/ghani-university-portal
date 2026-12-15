@@ -351,8 +351,7 @@ async function getDashboardData(req, res) {
     const { effectiveSemester, registeredCourses, distinctSemesters } = await resolveEffectiveSemesterAndCourses(student, semesterList, admitSlips);
 
     // 4. Timetable for Today & Total Program Timetable Check (matches effectiveSemester or latest program timetable)
-    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-    const currentDay = days[new Date().getDay()];
+    const currentDay = new Date().toLocaleDateString('en-US', { weekday: 'long', timeZone: 'Asia/Karachi' });
 
     let [allProgramTimetable] = await db.query(`
       SELECT * FROM timetable
@@ -827,8 +826,7 @@ async function getMyTimetable(req, res) {
       `, [effectiveSemester]);
     }
 
-    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-    const currentDay = days[new Date().getDay()];
+    const currentDay = new Date().toLocaleDateString('en-US', { weekday: 'long', timeZone: 'Asia/Karachi' });
 
     const todayEvents = timetable.filter(t => t.day_of_week === currentDay);
 

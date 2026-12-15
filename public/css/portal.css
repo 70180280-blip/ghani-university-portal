@@ -559,12 +559,15 @@ html.light #view-modal-title {
 }
 
 html.light #view-modal-container .bg-slate-900,
-html.light #view-modal-container .bg-slate-950 {
+html.light #view-modal-container .bg-slate-950,
+html.light #view-modal-container .bg-slate-900\/70,
+html.light #view-modal-container .bg-slate-900\/60 {
   background-color: #FFFFFF !important;
   border-color: #D6DAE3 !important;
 }
 
 html.light #view-modal-container .bg-slate-800\/80,
+html.light #view-modal-container .bg-slate-800\/70,
 html.light #view-modal-container .bg-slate-800\/50,
 html.light #view-modal-container .bg-slate-800,
 html.light #view-modal-container .bg-slate-800\/40 {
@@ -625,6 +628,25 @@ html.light #view-modal-container .text-\[\#E6B956\],
 html.light #view-modal-container .text-\[\#E8C676\],
 html.light #view-modal-container .text-\[\#E8C068\] {
   color: #9A6C12 !important;
+}
+
+html.light #view-modal-container .text-sky-300,
+html.light #view-modal-container .text-sky-400:not(button) {
+  color: #1B2C46 !important;
+}
+html.light #view-modal-container .text-emerald-300,
+html.light #view-modal-container .text-emerald-400:not(button) {
+  color: #0B5D3F !important;
+}
+html.light #view-modal-container .text-amber-300 {
+  color: #621E2B !important;
+}
+
+.timetable-matrix-table th,
+.timetable-matrix-table td {
+  white-space: normal !important;
+  min-width: 115px;
+  vertical-align: top;
 }
 
 /* Footer in Light Mode */

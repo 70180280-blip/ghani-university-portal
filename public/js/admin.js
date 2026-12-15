@@ -562,10 +562,17 @@ window.confirmPreviewData = async function() {
               </div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
-              <button onclick="window.switchAdminTab('students')" class="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-xl text-xs shadow-lg transition flex items-center gap-1.5">
-                <span>Open Student Registry</span>
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
-              </button>
+              ${currentPreviewType === 'timetable' ? `
+                <button onclick="window.switchAdminTab('overview')" class="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-xl text-xs shadow-lg transition flex items-center gap-1.5">
+                  <span>View in Upload History</span>
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                </button>
+              ` : `
+                <button onclick="window.switchAdminTab('students')" class="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-xl text-xs shadow-lg transition flex items-center gap-1.5">
+                  <span>Open Student Registry</span>
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                </button>
+              `}
             </div>
           </div>
         `;
@@ -1797,7 +1804,50 @@ function renderPreviewTable(data) {
         </tr>
       `;
     });
-  } else if (tLower === 'timetable' || tLower === 'registered_courses' || tLower === 'courses' || tLower === 'raw_table') {
+  } else if (tLower === 'timetable') {
+    html = `
+      <table class="w-full text-left text-xs text-slate-300">
+        <thead class="bg-slate-900 text-slate-400 font-bold border-b border-slate-700">
+          <tr>
+            <th class="py-2 px-2 text-center">#</th>
+            <th class="py-2 px-3">Day</th>
+            <th class="py-2 px-3">Time Slot</th>
+            <th class="py-2 px-3">Code</th>
+            <th class="py-2 px-3">Course Title</th>
+            <th class="py-2 px-3">Room / Lab</th>
+            <th class="py-2 px-3">Session / Instructor</th>
+            <th class="py-2 px-2 text-center">Sem</th>
+            <th class="py-2 px-3 text-center">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-700/60">
+    `;
+
+    currentPreviewRecords.forEach((r, idx) => {
+      html += `
+        <tr class="hover:bg-slate-800/40">
+          <td class="py-2 px-2 text-center text-slate-500 font-mono">${idx + 1}</td>
+          <td class="py-2 px-3">
+            <select onchange="window.updatePreviewRow(${idx}, 'day', this.value)" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-[#E6B956] font-bold w-28">
+              ${['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'].map(d =>
+                `<option value="${d}" ${(r.day || r.day_of_week) === d ? 'selected' : ''}>${d}</option>`
+              ).join('')}
+            </select>
+          </td>
+          <td class="py-2 px-3"><input type="text" value="${escapeHtml(r.time_slot || r.time || '')}" onchange="window.updatePreviewRow(${idx}, 'time_slot', this.value)" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200 font-mono w-36" /></td>
+          <td class="py-2 px-3"><input type="text" value="${escapeHtml(r.course_code || '')}" onchange="window.updatePreviewRow(${idx}, 'course_code', this.value)" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-sky-300 font-bold font-mono w-20" /></td>
+          <td class="py-2 px-3"><input type="text" value="${escapeHtml(r.course_name || r.course_title || '')}" onchange="window.updatePreviewRow(${idx}, 'course_name', this.value)" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-white w-44" /></td>
+          <td class="py-2 px-3"><input type="text" value="${escapeHtml(r.room || r.venue || '')}" onchange="window.updatePreviewRow(${idx}, 'room', this.value)" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-emerald-300 w-32" /></td>
+          <td class="py-2 px-3"><input type="text" value="${escapeHtml(r.instructor || r.teacher_name || '')}" onchange="window.updatePreviewRow(${idx}, 'instructor', this.value)" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-slate-300 w-36" /></td>
+          <td class="py-2 px-2 text-center"><input type="number" min="1" max="12" value="${Number(r.semester_number || r.semester || 8)}" onchange="window.updatePreviewRow(${idx}, 'semester_number', Number(this.value)); window.updatePreviewRow(${idx}, 'semester', Number(this.value))" class="bg-slate-800 border border-slate-700 rounded px-1 py-1 text-xs text-center w-14 font-bold text-[#E6B956]" /></td>
+          <td class="py-2 px-3 text-center whitespace-nowrap space-x-1">
+            <button type="button" onclick="window.editPreviewRecord(${idx})" class="px-2 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold">✏️</button>
+            <button type="button" onclick="window.deletePreviewRecord(${idx})" class="px-2 py-1 rounded bg-red-600/20 hover:bg-red-600 text-red-300 hover:text-white text-[11px] font-bold">🗑️</button>
+          </td>
+        </tr>
+      `;
+    });
+  } else if (tLower === 'registered_courses' || tLower === 'courses' || tLower === 'raw_table') {
     const sample = currentPreviewRecords[0] || {};
     const skipKeys = new Set(['flags', 'needsReview', 'hasErrors', 'student_id', '_row_index', 'confidence']);
     const cols = Array.isArray(currentPreviewColumns) && currentPreviewColumns.length
