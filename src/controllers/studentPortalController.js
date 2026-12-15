@@ -22,6 +22,7 @@ const {
   calculateAbsencesAllowed
 } = require('../utils/calculations');
 const pdfService = require('../services/pdfService');
+const { extractBatchKey, filterTimetableRowsByStudentBatch } = require('../utils/batch');
 
 /**
  * Safely resolve student session or user, refreshing fresh data from DB
@@ -169,20 +170,21 @@ async function resolveEffectiveSemesterAndCourses(student, semesterList = [], ad
     }
   } catch (e) { }
 
-  // 4. Fallback: Timetable courses if nothing else exists yet
+  // 4. Fallback: Timetable courses if nothing else exists yet (strictly matching student's program, semester, and batch)
   if (merged.size === 0) {
     try {
       const [ttRows] = await db.query(`
         SELECT DISTINCT t.course_code, COALESCE(c.title, t.course_title) as title,
                COALESCE(c.credit_hours, 3) as credit_hours, COALESCE(c.lecture_hours, 3) as lecture_hours,
                COALESCE(c.lab_hours, 0) as lab_hours, COALESCE(c.department, 'Computer Science') as department,
-               t.teacher_name, t.section, t.semester_number
+               t.teacher_name, t.section, t.semester_number, t.batch
         FROM timetable t
         LEFT JOIN courses c ON t.course_code = c.code
-        WHERE t.program_code = ?
+        WHERE t.program_code = ? AND t.semester_number = ?
         ORDER BY t.semester_number DESC
-      `, [student.program_code]);
-      for (const t of (ttRows || [])) {
+      `, [student.program_code, effectiveSemester]);
+      const batchFilteredTt = filterTimetableRowsByStudentBatch(ttRows || [], student.batch);
+      for (const t of batchFilteredTt) {
         upsertCourse(t.semester_number, t.course_code, {
           title: t.title,
           credit_hours: t.credit_hours,
@@ -350,21 +352,15 @@ async function getDashboardData(req, res) {
     const admitSlips = await findBestExamHallSlips(student);
     const { effectiveSemester, registeredCourses, distinctSemesters } = await resolveEffectiveSemesterAndCourses(student, semesterList, admitSlips);
 
-    // 4. Timetable for Today & Total Program Timetable Check (matches effectiveSemester or latest program timetable)
+    // 4. Timetable for Today & Total Program Timetable Check (strictly isolated by program, semester, and batch)
     const currentDay = new Date().toLocaleDateString('en-US', { weekday: 'long', timeZone: 'Asia/Karachi' });
 
-    let [allProgramTimetable] = await db.query(`
+    const [rawProgramTimetable] = await db.query(`
       SELECT * FROM timetable
       WHERE program_code = ? AND semester_number = ?
       ORDER BY start_time ASC
     `, [student.program_code, effectiveSemester]);
-    if (!allProgramTimetable || allProgramTimetable.length === 0) {
-      [allProgramTimetable] = await db.query(`
-        SELECT * FROM timetable
-        WHERE program_code = ?
-        ORDER BY semester_number DESC, start_time ASC
-      `, [student.program_code]);
-    }
+    const allProgramTimetable = filterTimetableRowsByStudentBatch(rawProgramTimetable || [], student.batch);
     const fmtTime12 = (t) => {
       const m = String(t || '').match(/^(\d{1,2}):(\d{2})/);
       if (!m) return String(t || '').slice(0, 5);
@@ -777,7 +773,7 @@ async function getMyTimetable(req, res) {
     ]);
     const { effectiveSemester } = await resolveEffectiveSemesterAndCourses(student, semesterList, admitSlips);
 
-    let [timetable] = await db.query(`
+    const [rawTimetable] = await db.query(`
       SELECT * FROM timetable
       WHERE program_code = ? AND semester_number = ?
       ORDER BY 
@@ -792,41 +788,9 @@ async function getMyTimetable(req, res) {
         END, start_time ASC
     `, [student.program_code, effectiveSemester]);
 
-    if (!timetable || timetable.length === 0) {
-      [timetable] = await db.query(`
-        SELECT * FROM timetable
-        WHERE program_code = ?
-        ORDER BY semester_number DESC,
-          CASE day_of_week
-            WHEN 'Monday' THEN 1
-            WHEN 'Tuesday' THEN 2
-            WHEN 'Wednesday' THEN 3
-            WHEN 'Thursday' THEN 4
-            WHEN 'Friday' THEN 5
-            WHEN 'Saturday' THEN 6
-            ELSE 7
-          END, start_time ASC
-      `, [student.program_code]);
-    }
-
-    if (!timetable || timetable.length === 0) {
-      [timetable] = await db.query(`
-        SELECT * FROM timetable
-        WHERE semester_number = ?
-        ORDER BY
-          CASE day_of_week
-            WHEN 'Monday' THEN 1
-            WHEN 'Tuesday' THEN 2
-            WHEN 'Wednesday' THEN 3
-            WHEN 'Thursday' THEN 4
-            WHEN 'Friday' THEN 5
-            WHEN 'Saturday' THEN 6
-            ELSE 7
-          END, start_time ASC
-      `, [effectiveSemester]);
-    }
-
+    const timetable = filterTimetableRowsByStudentBatch(rawTimetable || [], student.batch);
     const currentDay = new Date().toLocaleDateString('en-US', { weekday: 'long', timeZone: 'Asia/Karachi' });
+    const studentBatchKey = extractBatchKey(student.batch) || String(student.batch || '').trim();
 
     const todayEvents = timetable.filter(t => t.day_of_week === currentDay);
 
@@ -835,6 +799,7 @@ async function getMyTimetable(req, res) {
       currentDay,
       semesterNumber: timetable[0]?.semester_number || effectiveSemester,
       programCode: timetable[0]?.program_code || student.program_code,
+      batch: timetable[0]?.batch || studentBatchKey,
       todayEventsCount: todayEvents.length,
       todayEvents,
       weeklySchedule: timetable

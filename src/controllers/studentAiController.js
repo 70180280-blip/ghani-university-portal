@@ -12,6 +12,7 @@ const { getStudentAcademicHistory } = require('./studentPortalController');
 const { calculateAttendanceMetrics, calculateAbsencesAllowed, simulateAcademicPerformance, calculateFinalMarksNeeded } = require('../utils/calculations');
 const db = require('../db/pool');
 const aiService = require('../services/aiService');
+const { filterTimetableRowsByStudentBatch } = require('../utils/batch');
 
 /**
  * Gather complete, sanitized, pre-computed academic context for the logged-in student ONLY
@@ -89,7 +90,7 @@ async function buildStudentAcademicContext(student) {
   let timetableSlots = [];
   try {
     const [ttRows] = await db.query(`
-      SELECT t.day_of_week, t.start_time, t.end_time, t.room, t.course_code, c.title as course_title
+      SELECT t.day_of_week, t.start_time, t.end_time, t.room, t.course_code, t.batch, c.title as course_title
       FROM timetable t
       JOIN courses c ON t.course_code = c.code
       WHERE t.program_code = ? AND t.semester_number = ?
@@ -104,7 +105,7 @@ async function buildStudentAcademicContext(student) {
           ELSE 7
         END, t.start_time
     `, [student.program_code, student.current_semester]);
-    timetableSlots = ttRows || [];
+    timetableSlots = filterTimetableRowsByStudentBatch(ttRows || [], student.batch);
   } catch (err) {
     console.warn('[Student AI Controller] Could not fetch timetable:', err.message);
   }

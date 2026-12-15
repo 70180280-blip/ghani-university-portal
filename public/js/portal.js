@@ -1216,7 +1216,7 @@ function renderTimetableContent() {
     <div class="space-y-4">
       <div class="p-4 rounded-xl bg-slate-800/80 border border-[#E6B956]/40 flex flex-wrap justify-between items-center gap-3">
         <div>
-          <h4 class="font-bold text-[#E6B956]">Today is ${escapeHtml(data.currentDay)} • ${escapeHtml(data.programCode || 'BSCS')} Semester ${escapeHtml(String(data.semesterNumber || ''))}</h4>
+          <h4 class="font-bold text-[#E6B956]">Today is ${escapeHtml(data.currentDay)} • ${escapeHtml(data.programCode || 'BSCS')} Semester ${escapeHtml(String(data.semesterNumber || ''))}${data.batch ? ` • Batch ${escapeHtml(String(data.batch))}` : ''}</h4>
           <p class="text-xs text-slate-300 mt-0.5">${data.todayEventsCount} scheduled lecture/lab(s) today • ${data.weeklySchedule.length} total weekly slots</p>
         </div>
         <div class="flex flex-wrap items-center gap-2 no-print">
@@ -1349,7 +1349,7 @@ async function loadTimetableView(container) {
     if (!data.success) throw new Error(data.error);
 
     if (!data.weeklySchedule || data.weeklySchedule.length === 0) {
-      container.innerHTML = `<div class="p-8 text-center text-slate-400 text-xs">Timetable has not yet been uploaded by Administration.</div>`;
+      container.innerHTML = `<div class="p-8 text-center text-slate-400 text-xs">Timetable has not yet been uploaded by Administration${data.batch ? ` for Batch ${escapeHtml(String(data.batch))} (Semester ${escapeHtml(String(data.semesterNumber || ''))})` : ''}.</div>`;
       return;
     }
 

@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { extractBatchKey, extractBatchFromText } = require('../utils/batch');
 
 /**
  * Ensure global browser-like geometry polyfills exist on serverless Node runtimes (Vercel Lambda)
@@ -421,6 +422,7 @@ function parseWeeklyGridTimetableFromMatrix(cleanRows, contextName = '') {
 
   const semMatch = bannerText.match(/Semester\s*[:#-]?\s*([0-9]+)/i);
   const detectedSemester = semMatch ? (parseInt(semMatch[1], 10) || 1) : 1;
+  const detectedBatch = extractBatchFromText(bannerText, contextName);
 
   const headersLower = cleanRows[gridHeaderIdx].map(h => String(h || '').toLowerCase());
   const firstDayCol = dayCols[0].colIdx;
@@ -509,6 +511,7 @@ function parseWeeklyGridTimetableFromMatrix(cleanRows, contextName = '') {
         room,
         program_code: detectedProgram,
         semester_number: detectedSemester,
+        batch: detectedBatch || undefined,
         section: 'A'
       });
     }
@@ -520,7 +523,8 @@ function parseWeeklyGridTimetableFromMatrix(cleanRows, contextName = '') {
     detected_type: 'timetable',
     program_code: detectedProgram,
     semester_number: detectedSemester,
-    summary: `Extracted ${records.length} scheduled weekly lecture/lab slot(s) for ${detectedProgram} Semester ${detectedSemester}.`,
+    batch: detectedBatch || undefined,
+    summary: `Extracted ${records.length} scheduled weekly lecture/lab slot(s) for ${detectedProgram} Semester ${detectedSemester}${detectedBatch ? ` (Batch ${detectedBatch})` : ''}.`,
     warnings: [],
     records
   };
@@ -621,21 +625,42 @@ function classifyAndBuildRecordsFromMatrix(rows, contextName = '') {
   if (dayIdx !== -1 && (codeIdx !== -1 || titleIdx !== -1) && regIdx === -1) {
     const teacherIdx = findCol('instructor', 'teacher', 'faculty');
     const semIdx = findCol('semester', 'sem');
+    const batchIdx = findCol('batch', 'session batch', 'intake');
+    const progIdx = findCol('program', 'dept', 'department');
+    const bannerJoined = cleanRows.slice(0, headerIdx).flat().join(' ') + ' ' + contextName;
+    const bannerBatch = extractBatchFromText(bannerJoined, contextName);
+    const semBannerMatch = bannerJoined.match(/Semester\s*[:#-]?\s*([0-9]+)/i);
+    const bannerSem = semBannerMatch ? parseInt(semBannerMatch[1], 10) : undefined;
+    let bannerProg;
+    if (/BS\s*Software\s*Engineering|\bBSSE\b/i.test(bannerJoined)) bannerProg = 'BSSE';
+    else if (/BS\s*Artificial\s*Intelligence|\bBSAI\b/i.test(bannerJoined)) bannerProg = 'BSAI';
+    else if (/BS\s*Information\s*Technology|\bBSIT\b/i.test(bannerJoined)) bannerProg = 'BSIT';
+    else if (/BS\s*Data\s*Science|\bBSDS\b/i.test(bannerJoined)) bannerProg = 'BSDS';
+    else if (/\bBSCS\b|Computer\s*Science/i.test(bannerJoined)) bannerProg = 'BSCS';
+
     const records = dataRows
       .filter(r => r[dayIdx] || r[codeIdx] || r[titleIdx])
-      .map((r, i) => ({
-        _row_index: i + 1,
-        day: r[dayIdx] || '',
-        time_slot: timeIdx !== -1 ? (r[timeIdx] || '') : '',
-        course_code: codeIdx !== -1 ? (r[codeIdx] || '') : '',
-        course_name: titleIdx !== -1 ? (r[titleIdx] || '') : '',
-        room: roomIdx !== -1 ? (r[roomIdx] || '') : '',
-        instructor: teacherIdx !== -1 ? (r[teacherIdx] || '') : '',
-        semester: semIdx !== -1 ? (r[semIdx] || '') : ''
-      }));
+      .map((r, i) => {
+        const rowBatch = batchIdx !== -1 ? extractBatchKey(r[batchIdx]) : null;
+        return {
+          _row_index: i + 1,
+          day: r[dayIdx] || '',
+          time_slot: timeIdx !== -1 ? (r[timeIdx] || '') : '',
+          course_code: codeIdx !== -1 ? (r[codeIdx] || '') : '',
+          course_name: titleIdx !== -1 ? (r[titleIdx] || '') : '',
+          room: roomIdx !== -1 ? (r[roomIdx] || '') : '',
+          instructor: teacherIdx !== -1 ? (r[teacherIdx] || '') : '',
+          semester: semIdx !== -1 ? (r[semIdx] || '') : (bannerSem ? String(bannerSem) : ''),
+          program_code: progIdx !== -1 ? (r[progIdx] || bannerProg || 'BSCS') : (bannerProg || 'BSCS'),
+          batch: rowBatch || bannerBatch || undefined
+        };
+      });
     if (records.length > 0) {
       return {
         detected_type: 'timetable',
+        program_code: records[0].program_code || bannerProg,
+        semester_number: parseInt(records[0].semester, 10) || bannerSem || undefined,
+        batch: records[0].batch || bannerBatch || undefined,
         summary: `Extracted ${records.length} timetable schedule entries.`,
         warnings: [],
         records
@@ -774,9 +799,10 @@ function detectStructuredFromText(fullText, originalName = '', instruction = '')
     .trim();
 
   // If text uses quoted CSV cells or multi-line CSV rows, parse RFC-4180 safely first
+  const combinedContext = [originalName, instruction].filter(Boolean).join(' ');
   if (/"[^"]*"/.test(cleanedCsvText) && cleanedCsvText.includes(',')) {
     const csvMatrix = parseCsvWithQuotesToMatrix(cleanedCsvText);
-    const csvParsed = classifyAndBuildRecordsFromMatrix(csvMatrix, originalName || instruction);
+    const csvParsed = classifyAndBuildRecordsFromMatrix(csvMatrix, combinedContext);
     if (csvParsed && Array.isArray(csvParsed.records) && csvParsed.records.length > 0) {
       return csvParsed;
     }
@@ -790,7 +816,7 @@ function detectStructuredFromText(fullText, originalName = '', instruction = '')
   if (lines.length === 0) return null;
 
   const matrix = lines.map(splitRowSmart);
-  return classifyAndBuildRecordsFromMatrix(matrix, originalName || instruction);
+  return classifyAndBuildRecordsFromMatrix(matrix, combinedContext);
 }
 
 /**

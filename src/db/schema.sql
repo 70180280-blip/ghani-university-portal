@@ -142,6 +142,7 @@ CREATE TABLE IF NOT EXISTS timetable (
   id INT AUTO_INCREMENT PRIMARY KEY,
   program_code VARCHAR(16) NOT NULL,
   semester_number INT NOT NULL,
+  batch VARCHAR(32) NULL,
   section VARCHAR(8) NOT NULL DEFAULT 'A',
   day_of_week VARCHAR(16) NOT NULL,
   start_time TIME NOT NULL,
@@ -151,6 +152,7 @@ CREATE TABLE IF NOT EXISTS timetable (
   teacher_name VARCHAR(128) NOT NULL,
   room VARCHAR(32) NOT NULL,
   INDEX idx_timetable_lookup (program_code, semester_number, section),
+  INDEX idx_timetable_batch (program_code, semester_number, batch),
   FOREIGN KEY (program_code) REFERENCES programs(code) ON DELETE CASCADE,
   FOREIGN KEY (course_code) REFERENCES courses(code) ON DELETE CASCADE
 );

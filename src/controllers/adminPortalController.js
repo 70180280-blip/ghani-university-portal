@@ -20,6 +20,7 @@ const db = require('../db/pool');
 const { parseUploadedFile } = require('../services/fileParserService');
 const aiService = require('../services/aiService');
 const { logAdminAction } = require('../middleware/security');
+const { extractBatchKey, extractBatchFromText } = require('../utils/batch');
 
 async function archiveUploadToBlob(filePath, storedFilename, mimeType) {
   if (!process.env.BLOB_READ_WRITE_TOKEN || !filePath || !fs.existsSync(filePath)) {
@@ -604,6 +605,9 @@ async function confirmUpload(req, res) {
         } else if (type === 'timetable') {
           const pCode = mapProgramCode(r.program_code || r.program || parsedExtracted.program_code);
           const sem = parseInt(r.semester_number || r.semester || parsedExtracted.semester_number, 10) || semNum || 1;
+          const tBatch = extractBatchKey(r.batch || parsedExtracted.batch)
+            || extractBatchFromText(uploads[0].instruction, uploads[0].original_filename, parsedExtracted.summary)
+            || null;
           const day = cleanText(r.day || r.day_of_week || 'Monday').slice(0, 16);
           const rawTime = String(r.time_slot || r.time || '09:00 AM - 10:30 AM').trim();
           const timeMatches = rawTime.match(/\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?/gi) || [];
@@ -614,8 +618,8 @@ async function confirmUpload(req, res) {
           const tTeacher = cleanText(r.instructor || r.teacher_name || 'Department Faculty').slice(0, 128);
           const tRoom = cleanText(r.room || r.venue || 'TBA').slice(0, 32);
           const tSec = String(r.section || 'A').trim().slice(0, 8) || 'A';
-          timetableScopes.add(`${pCode}:::${sem}`);
-          timetableBulk.push([pCode, sem, tSec, day, startTime, endTime, tCode, tTitle, tTeacher, tRoom]);
+          timetableScopes.add(`${pCode}:::${sem}:::${tBatch || ''}`);
+          timetableBulk.push([pCode, sem, tBatch, tSec, day, startTime, endTime, tCode, tTitle, tTeacher, tRoom]);
           savedCount++;
         } else if (type === 'attendance') {
           if (!studentId) continue;
@@ -674,19 +678,32 @@ async function confirmUpload(req, res) {
         }
       }
 
-      // Replace & commit weekly timetable slots cleanly per (program_code, semester_number)
+      // Replace & commit weekly timetable slots cleanly per (program_code, semester_number, batch)
       if (timetableBulk.length > 0) {
+        try {
+          await db.query('ALTER TABLE timetable ADD COLUMN IF NOT EXISTS batch VARCHAR(32)');
+        } catch (e) {}
         for (const scope of timetableScopes) {
-          const [sProg, sSem] = scope.split(':::');
+          const [sProg, sSem, sBatch] = scope.split(':::');
           try {
-            await db.query('DELETE FROM timetable WHERE program_code = ? AND semester_number = ?', [sProg, Number(sSem)]);
+            if (sBatch) {
+              await db.query(
+                'DELETE FROM timetable WHERE program_code = ? AND semester_number = ? AND (batch = ? OR batch IS NULL)',
+                [sProg, Number(sSem), sBatch]
+              );
+            } else {
+              await db.query(
+                "DELETE FROM timetable WHERE program_code = ? AND semester_number = ? AND (batch IS NULL OR batch = '')",
+                [sProg, Number(sSem)]
+              );
+            }
           } catch (e) {}
         }
         for (let i = 0; i < timetableBulk.length; i += 100) {
           const chunk = timetableBulk.slice(i, i + 100);
-          const ph = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
+          const ph = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
           await db.query(`
-            INSERT INTO timetable (program_code, semester_number, section, day_of_week, start_time, end_time, course_code, course_title, teacher_name, room)
+            INSERT INTO timetable (program_code, semester_number, batch, section, day_of_week, start_time, end_time, course_code, course_title, teacher_name, room)
             VALUES ${ph}
           `, chunk.flat());
         }
@@ -844,15 +861,21 @@ async function deleteUpload(req, res) {
         } else {
           const parsed = JSON.parse(upload.extracted_json || '{}');
           const list = Array.isArray(parsed) ? parsed : (parsed.records || []);
+          const fallbackBatch = extractBatchFromText(upload.instruction, upload.original_filename, parsed.summary) || '';
           const scopes = new Set();
           for (const item of list) {
             const p = String(item.program_code || parsed.program_code || 'BSCS').trim().toUpperCase().slice(0, 16);
             const s = parseInt(item.semester_number || item.semester || parsed.semester_number, 10);
-            if (p && s) scopes.add(`${p}:::${s}`);
+            const b = extractBatchKey(item.batch || parsed.batch) || fallbackBatch;
+            if (p && s) scopes.add(`${p}:::${s}:::${b}`);
           }
           for (const sc of scopes) {
-            const [p, s] = sc.split(':::');
-            await db.query('DELETE FROM timetable WHERE program_code = ? AND semester_number = ?', [p, Number(s)]);
+            const [p, s, b] = sc.split(':::');
+            if (b) {
+              await db.query('DELETE FROM timetable WHERE program_code = ? AND semester_number = ? AND batch = ?', [p, Number(s), b]);
+            } else {
+              await db.query("DELETE FROM timetable WHERE program_code = ? AND semester_number = ? AND (batch IS NULL OR batch = '')", [p, Number(s)]);
+            }
           }
         }
       } catch (ttDelErr) {

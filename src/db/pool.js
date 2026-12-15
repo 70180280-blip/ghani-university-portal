@@ -13,6 +13,7 @@ const mysql = require('mysql2/promise');
 const { Pool: PgPool, types: pgTypes } = require('pg');
 const bcrypt = require('bcryptjs');
 const { resolvePostgresUrl, translateSqlForPostgres } = require('./pgTranslator');
+const { extractBatchKey, extractBatchFromText } = require('../utils/batch');
 
 require('dotenv').config();
 if (fs.existsSync(path.resolve(process.cwd(), '.env.txt'))) {
@@ -262,6 +263,7 @@ async function initDatabase() {
           const schemaSql = fs.readFileSync(schemaPath, 'utf8');
           await pool.query(schemaSql);
         }
+        await ensureSchemaMigrations(pool, usingPg);
         await seedCoreMetadata(pool);
       } catch (err) {
         console.warn('[Database] Schema initialization notice:', err.message);
@@ -273,6 +275,47 @@ async function initDatabase() {
   })();
 
   return initPromise;
+}
+
+/**
+ * Apply idempotent schema upgrades and backfill batch tags on legacy timetable rows.
+ */
+async function ensureSchemaMigrations(pool, usingPg) {
+  try {
+    if (usingPg) {
+      await pool.query('ALTER TABLE timetable ADD COLUMN IF NOT EXISTS batch VARCHAR(32)');
+    } else {
+      await pool.query('ALTER TABLE timetable ADD COLUMN batch VARCHAR(32) NULL');
+    }
+  } catch (e) {}
+
+  try {
+    const [untagged] = await pool.query('SELECT DISTINCT program_code, semester_number FROM timetable WHERE batch IS NULL');
+    if (!untagged || untagged.length === 0) return;
+
+    const [ttUploads] = await pool.query(
+      "SELECT id, original_filename, instruction, extracted_json FROM uploads WHERE status = 'confirmed' AND detected_type = 'timetable' ORDER BY id DESC"
+    );
+    for (const up of (ttUploads || [])) {
+      let parsed = {};
+      try {
+        parsed = JSON.parse(up.extracted_json || '{}');
+      } catch (e) {}
+      const list = Array.isArray(parsed) ? parsed : (parsed.records || []);
+      const firstRec = list[0] || {};
+      const upBatch = extractBatchKey(firstRec.batch || parsed.batch)
+        || extractBatchFromText(up.instruction, up.original_filename, parsed.summary);
+      if (!upBatch) continue;
+      const pCode = String(firstRec.program_code || parsed.program_code || 'BSCS').trim().toUpperCase().slice(0, 16);
+      const sem = parseInt(firstRec.semester_number || firstRec.semester || parsed.semester_number, 10) || 0;
+      if (pCode && sem > 0) {
+        await pool.query(
+          'UPDATE timetable SET batch = ? WHERE batch IS NULL AND program_code = ? AND semester_number = ?',
+          [upBatch, pCode, sem]
+        );
+      }
+    }
+  } catch (e) {}
 }
 
 /**

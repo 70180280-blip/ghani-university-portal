@@ -15,6 +15,7 @@ const { GoogleGenAI } = require('@google/genai');
 const crypto = require('crypto');
 const db = require('../db/pool');
 const universityConfig = require('../../config/university');
+const { extractBatchKey, extractBatchFromText } = require('../utils/batch');
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
@@ -638,8 +639,17 @@ async function parseAdminUpload(fileInput, instruction, existingStudents = [], c
       fileInput.structuredData.detected_type !== 'raw_table' &&
       Array.isArray(fileInput.structuredData.records) && fileInput.structuredData.records.length > 0) {
     console.log(`[AI Service] Using direct smart parser: ${fileInput.structuredData.detected_type} (${fileInput.structuredData.records.length} records)`);
+    const sd = { ...fileInput.structuredData };
+    if (sd.detected_type === 'timetable') {
+      const resolvedBatch = extractBatchKey(sd.batch)
+        || extractBatchFromText(instruction, fileInput.originalName, sd.summary);
+      if (resolvedBatch) {
+        sd.batch = resolvedBatch;
+        sd.records = sd.records.map(r => (r.batch ? r : { ...r, batch: resolvedBatch }));
+      }
+    }
     return {
-      ...fileInput.structuredData,
+      ...sd,
       rawTextPreview,
       fileMeta
     };
