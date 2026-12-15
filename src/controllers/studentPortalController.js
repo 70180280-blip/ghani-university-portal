@@ -22,7 +22,7 @@ const {
   calculateAbsencesAllowed
 } = require('../utils/calculations');
 const pdfService = require('../services/pdfService');
-const { extractBatchKey, filterTimetableRowsByStudentBatch } = require('../utils/batch');
+const { extractBatchKey, filterRowsByStudentBatch, filterTimetableRowsByStudentBatch } = require('../utils/batch');
 
 /**
  * Safely resolve student session or user, refreshing fresh data from DB
@@ -56,9 +56,9 @@ async function findBestExamHallSlips(student) {
   const [slips] = await db.query(`
     SELECT * FROM exam_hall_slips
     WHERE student_id = ?
-       OR UPPER(TRIM(registration_no)) = ?
-       OR UPPER(TRIM(roll_number)) = ?
-       OR (UPPER(TRIM(student_name)) = ? AND (? = '' OR UPPER(TRIM(father_name)) = ?))
+       OR (UPPER(TRIM(registration_no)) = ? AND (student_id IS NULL OR student_id = ?))
+       OR (UPPER(TRIM(roll_number)) = ? AND (student_id IS NULL OR student_id = ?))
+       OR (UPPER(TRIM(student_name)) = ? AND (? = '' OR UPPER(TRIM(father_name)) = ?) AND (student_id IS NULL OR student_id = ?))
     ORDER BY
       CASE
         WHEN student_id = ? THEN 0
@@ -68,8 +68,23 @@ async function findBestExamHallSlips(student) {
       END,
       semester_number DESC,
       id DESC
-  `, [student.id, regUpper, regUpper, nameUpper, fatherUpper, fatherUpper, student.id, regUpper, regUpper]);
-  return slips || [];
+  `, [
+    student.id,
+    regUpper, student.id,
+    regUpper, student.id,
+    nameUpper, fatherUpper, fatherUpper, student.id,
+    student.id, regUpper, regUpper
+  ]);
+
+  return filterRowsByStudentBatch(slips || [], student.batch).filter(sl => {
+    if (sl.student_id && Number(sl.student_id) !== Number(student.id)) return false;
+    const slipReg = String(sl.registration_no || '').toUpperCase().trim();
+    const slipRoll = String(sl.roll_number || '').toUpperCase().trim();
+    if (regUpper && slipReg && slipReg !== regUpper && slipReg !== slipRoll && Number(sl.student_id) !== Number(student.id)) {
+      return false;
+    }
+    return true;
+  });
 }
 
 /**
@@ -373,11 +388,12 @@ async function getDashboardData(req, res) {
     const todayClasses = (allProgramTimetable || []).filter(t => t.day_of_week === currentDay);
     const hasUploadedTimetable = (allProgramTimetable || []).length > 0;
 
-    const [[examSchedCountRow]] = await db.query(`
-      SELECT COUNT(*) as c FROM exam_schedule
-      WHERE program_code = ? AND (semester_number = ? OR semester_number = ?)
-    `, [student.program_code, effectiveSemester, student.current_semester]);
-    const hasExamSlip = admitSlips.length > 0 || (examSchedCountRow?.c || 0) > 0;
+    const [examSchedRows] = await db.query(`
+      SELECT * FROM exam_schedule
+      WHERE program_code = ? AND semester_number = ?
+    `, [student.program_code, effectiveSemester]);
+    const batchExamSched = filterRowsByStudentBatch(examSchedRows || [], student.batch);
+    const hasExamSlip = admitSlips.length > 0 || batchExamSched.length > 0;
 
     // 6. Degree Audit calculations
     const totalRequiredCH = student.total_ch_required || 130;
@@ -842,10 +858,49 @@ async function getDegreeAudit(req, res) {
       }
     }
 
-    // Pending courses from university catalog for this program
+    // Pending courses from university catalog scoped cleanly to this student's batch
     const [allProgramCourses] = await db.query('SELECT * FROM courses ORDER BY code ASC');
+    const studentBatchKey = extractBatchKey(student.batch);
+    const myBatchCodes = new Set();
+    const otherBatchCodes = new Set();
+
+    try {
+      const [batchCourseUsage] = await db.query(`
+        SELECT DISTINCT r.course_code, s.batch
+        FROM results r
+        JOIN students s ON r.student_id = s.id
+        UNION
+        SELECT DISTINCT t.course_code, t.batch
+        FROM timetable t
+        WHERE t.batch IS NOT NULL
+      `);
+      for (const row of (batchCourseUsage || [])) {
+        const cCode = String(row.course_code || '').toUpperCase().trim();
+        const rBatch = extractBatchKey(row.batch);
+        if (!cCode || !rBatch) continue;
+        if (!studentBatchKey || rBatch === studentBatchKey) {
+          myBatchCodes.add(cCode);
+        } else {
+          otherBatchCodes.add(cCode);
+        }
+      }
+      const admitSlips = await findBestExamHallSlips(student);
+      for (const slip of admitSlips) {
+        const sched = typeof slip.schedule_json === 'string' ? JSON.parse(slip.schedule_json || '[]') : (slip.schedule_json || []);
+        for (const item of (Array.isArray(sched) ? sched : [])) {
+          const cCode = String(item.course_code || item.code || '').toUpperCase().trim();
+          if (cCode) myBatchCodes.add(cCode);
+        }
+      }
+    } catch (e) {}
+
     const completedCodes = new Set(completedCourses.map(c => (c.code || '').toUpperCase()));
-    const pendingCourses = (allProgramCourses || []).filter(c => !completedCodes.has((c.code || '').toUpperCase()));
+    const pendingCourses = (allProgramCourses || []).filter(c => {
+      const cUpper = String(c.code || '').toUpperCase().trim();
+      if (completedCodes.has(cUpper)) return false;
+      if (otherBatchCodes.has(cUpper) && !myBatchCodes.has(cUpper)) return false;
+      return true;
+    });
 
     return res.json({
       success: true,
@@ -964,13 +1019,14 @@ async function getAdmitCard(req, res) {
       });
     }
 
-    const [schedule] = await db.query(`
+    const [rawSchedule] = await db.query(`
       SELECT es.*, c.title as course_title, c.credit_hours
       FROM exam_schedule es
       JOIN courses c ON es.course_code = c.code
       WHERE es.program_code = ? AND es.semester_number = ?
       ORDER BY es.exam_date ASC, es.start_time ASC
     `, [student.program_code, student.current_semester]);
+    const schedule = filterRowsByStudentBatch(rawSchedule || [], student.batch);
 
     return res.json({
       success: true,
@@ -1032,7 +1088,7 @@ async function downloadAdmitCardPDF(req, res) {
         WHERE es.program_code = ? AND es.semester_number = ?
         ORDER BY es.exam_date ASC, es.start_time ASC
       `, [student.program_code, student.current_semester]);
-      schedule = dbSched;
+      schedule = filterRowsByStudentBatch(dbSched || [], student.batch);
     }
 
     const pdfBuffer = await pdfService.generateAdmitCardPDF(enrichedStudent, [], schedule);

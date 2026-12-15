@@ -99,6 +99,7 @@ CREATE TABLE IF NOT EXISTS exam_hall_slips (
   roll_number VARCHAR(100),
   program_code VARCHAR(100),
   semester_number INT,
+  batch VARCHAR(32) NULL,
   exam_venue VARCHAR(255),
   schedule_json TEXT,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -143,6 +144,7 @@ CREATE TABLE IF NOT EXISTS timetable (
   program_code VARCHAR(16) NOT NULL,
   semester_number INT NOT NULL,
   batch VARCHAR(32) NULL,
+  upload_id INT NULL,
   section VARCHAR(8) NOT NULL DEFAULT 'A',
   day_of_week VARCHAR(16) NOT NULL,
   start_time TIME NOT NULL,
@@ -161,6 +163,8 @@ CREATE TABLE IF NOT EXISTS exam_schedule (
   id INT AUTO_INCREMENT PRIMARY KEY,
   program_code VARCHAR(16) NOT NULL,
   semester_number INT NOT NULL,
+  batch VARCHAR(32) NULL,
+  upload_id INT NULL,
   course_code VARCHAR(16) NOT NULL,
   course_title VARCHAR(128) NOT NULL,
   exam_date DATE NOT NULL,
@@ -169,6 +173,7 @@ CREATE TABLE IF NOT EXISTS exam_schedule (
   room VARCHAR(128) NOT NULL,
   seat_no_prefix VARCHAR(32) NULL,
   INDEX idx_exam_lookup (program_code, semester_number),
+  INDEX idx_exam_batch (program_code, semester_number, batch),
   FOREIGN KEY (program_code) REFERENCES programs(code) ON DELETE CASCADE,
   FOREIGN KEY (course_code) REFERENCES courses(code) ON DELETE CASCADE
 );

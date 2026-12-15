@@ -102,11 +102,15 @@ CREATE TABLE IF NOT EXISTS exam_hall_slips (
   roll_number VARCHAR(100),
   program_code VARCHAR(100),
   semester_number INT,
+  batch VARCHAR(32) NULL,
   exam_venue VARCHAR(255),
   schedule_json TEXT,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT uq_slip UNIQUE (registration_no, semester_number)
 );
+
+ALTER TABLE exam_hall_slips ADD COLUMN IF NOT EXISTS batch VARCHAR(32);
+CREATE INDEX IF NOT EXISTS idx_slips_batch ON exam_hall_slips (program_code, semester_number, batch);
 
 CREATE TABLE IF NOT EXISTS semesters (
   id SERIAL PRIMARY KEY,
@@ -148,6 +152,7 @@ CREATE TABLE IF NOT EXISTS timetable (
   program_code VARCHAR(16) NOT NULL,
   semester_number INT NOT NULL,
   batch VARCHAR(32) NULL,
+  upload_id INT NULL,
   section VARCHAR(8) NOT NULL DEFAULT 'A',
   day_of_week VARCHAR(16) NOT NULL,
   start_time TIME NOT NULL,
@@ -161,6 +166,7 @@ CREATE TABLE IF NOT EXISTS timetable (
 );
 
 ALTER TABLE timetable ADD COLUMN IF NOT EXISTS batch VARCHAR(32);
+ALTER TABLE timetable ADD COLUMN IF NOT EXISTS upload_id INT;
 CREATE INDEX IF NOT EXISTS idx_timetable_lookup ON timetable (program_code, semester_number, section);
 CREATE INDEX IF NOT EXISTS idx_timetable_batch ON timetable (program_code, semester_number, batch);
 
@@ -168,6 +174,8 @@ CREATE TABLE IF NOT EXISTS exam_schedule (
   id SERIAL PRIMARY KEY,
   program_code VARCHAR(16) NOT NULL,
   semester_number INT NOT NULL,
+  batch VARCHAR(32) NULL,
+  upload_id INT NULL,
   course_code VARCHAR(16) NOT NULL,
   course_title VARCHAR(128) NOT NULL,
   exam_date DATE NOT NULL,
@@ -179,7 +187,10 @@ CREATE TABLE IF NOT EXISTS exam_schedule (
   FOREIGN KEY (course_code) REFERENCES courses(code) ON DELETE CASCADE
 );
 
+ALTER TABLE exam_schedule ADD COLUMN IF NOT EXISTS batch VARCHAR(32);
+ALTER TABLE exam_schedule ADD COLUMN IF NOT EXISTS upload_id INT;
 CREATE INDEX IF NOT EXISTS idx_exam_lookup ON exam_schedule (program_code, semester_number);
+CREATE INDEX IF NOT EXISTS idx_exam_batch ON exam_schedule (program_code, semester_number, batch);
 
 CREATE TABLE IF NOT EXISTS uploads (
   id SERIAL PRIMARY KEY,

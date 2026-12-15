@@ -278,41 +278,82 @@ async function initDatabase() {
 }
 
 /**
- * Apply idempotent schema upgrades and backfill batch tags on legacy timetable rows.
+ * Apply idempotent schema upgrades and backfill batch tags on legacy timetable and exam slip rows.
  */
 async function ensureSchemaMigrations(pool, usingPg) {
+  const alterStatements = usingPg
+    ? [
+        'ALTER TABLE timetable ADD COLUMN IF NOT EXISTS batch VARCHAR(32)',
+        'ALTER TABLE timetable ADD COLUMN IF NOT EXISTS upload_id INT',
+        'ALTER TABLE exam_hall_slips ADD COLUMN IF NOT EXISTS batch VARCHAR(32)',
+        'ALTER TABLE exam_schedule ADD COLUMN IF NOT EXISTS batch VARCHAR(32)',
+        'ALTER TABLE exam_schedule ADD COLUMN IF NOT EXISTS upload_id INT'
+      ]
+    : [
+        'ALTER TABLE timetable ADD COLUMN batch VARCHAR(32) NULL',
+        'ALTER TABLE timetable ADD COLUMN upload_id INT NULL',
+        'ALTER TABLE exam_hall_slips ADD COLUMN batch VARCHAR(32) NULL',
+        'ALTER TABLE exam_schedule ADD COLUMN batch VARCHAR(32) NULL',
+        'ALTER TABLE exam_schedule ADD COLUMN upload_id INT NULL'
+      ];
+  for (const stmt of alterStatements) {
+    try {
+      await pool.query(stmt);
+    } catch (e) {}
+  }
+
+  // Backfill timetable batch tags from confirmed timetable uploads
   try {
-    if (usingPg) {
-      await pool.query('ALTER TABLE timetable ADD COLUMN IF NOT EXISTS batch VARCHAR(32)');
-    } else {
-      await pool.query('ALTER TABLE timetable ADD COLUMN batch VARCHAR(32) NULL');
+    const [untagged] = await pool.query('SELECT DISTINCT program_code, semester_number FROM timetable WHERE batch IS NULL');
+    if (untagged && untagged.length > 0) {
+      const [ttUploads] = await pool.query(
+        "SELECT id, original_filename, instruction, extracted_json FROM uploads WHERE status = 'confirmed' AND detected_type = 'timetable' ORDER BY id DESC"
+      );
+      for (const up of (ttUploads || [])) {
+        let parsed = {};
+        try {
+          parsed = JSON.parse(up.extracted_json || '{}');
+        } catch (e) {}
+        const list = Array.isArray(parsed) ? parsed : (parsed.records || []);
+        const firstRec = list[0] || {};
+        const upBatch = extractBatchKey(firstRec.batch || parsed.batch)
+          || extractBatchFromText(up.instruction, up.original_filename, parsed.summary);
+        if (!upBatch) continue;
+        const pCode = String(firstRec.program_code || parsed.program_code || 'BSCS').trim().toUpperCase().slice(0, 16);
+        const sem = parseInt(firstRec.semester_number || firstRec.semester || parsed.semester_number, 10) || 0;
+        if (pCode && sem > 0) {
+          await pool.query(
+            'UPDATE timetable SET batch = ? WHERE batch IS NULL AND program_code = ? AND semester_number = ?',
+            [upBatch, pCode, sem]
+          );
+        }
+      }
     }
   } catch (e) {}
 
+  // Backfill exam_hall_slips batch tags from linked student or upload instruction/filename
   try {
-    const [untagged] = await pool.query('SELECT DISTINCT program_code, semester_number FROM timetable WHERE batch IS NULL');
-    if (!untagged || untagged.length === 0) return;
-
-    const [ttUploads] = await pool.query(
-      "SELECT id, original_filename, instruction, extracted_json FROM uploads WHERE status = 'confirmed' AND detected_type = 'timetable' ORDER BY id DESC"
+    await pool.query(
+      'UPDATE exam_hall_slips e SET batch = (SELECT s.batch FROM students s WHERE s.id = e.student_id) WHERE e.batch IS NULL AND e.student_id IS NOT NULL'
     );
-    for (const up of (ttUploads || [])) {
-      let parsed = {};
-      try {
-        parsed = JSON.parse(up.extracted_json || '{}');
-      } catch (e) {}
-      const list = Array.isArray(parsed) ? parsed : (parsed.records || []);
-      const firstRec = list[0] || {};
-      const upBatch = extractBatchKey(firstRec.batch || parsed.batch)
-        || extractBatchFromText(up.instruction, up.original_filename, parsed.summary);
-      if (!upBatch) continue;
-      const pCode = String(firstRec.program_code || parsed.program_code || 'BSCS').trim().toUpperCase().slice(0, 16);
-      const sem = parseInt(firstRec.semester_number || firstRec.semester || parsed.semester_number, 10) || 0;
-      if (pCode && sem > 0) {
-        await pool.query(
-          'UPDATE timetable SET batch = ? WHERE batch IS NULL AND program_code = ? AND semester_number = ?',
-          [upBatch, pCode, sem]
-        );
+  } catch (e) {}
+
+  try {
+    const [untaggedSlips] = await pool.query('SELECT DISTINCT upload_id FROM exam_hall_slips WHERE batch IS NULL AND upload_id IS NOT NULL');
+    if (untaggedSlips && untaggedSlips.length > 0) {
+      const [slipUploads] = await pool.query(
+        "SELECT id, original_filename, instruction, extracted_json FROM uploads WHERE status = 'confirmed' AND detected_type IN ('exam_slips', 'exam_hall_slips', 'admit_cards')"
+      );
+      for (const up of (slipUploads || [])) {
+        let parsed = {};
+        try {
+          parsed = JSON.parse(up.extracted_json || '{}');
+        } catch (e) {}
+        const upBatch = extractBatchKey(parsed.batch)
+          || extractBatchFromText(up.instruction, up.original_filename, parsed.summary);
+        if (upBatch) {
+          await pool.query('UPDATE exam_hall_slips SET batch = ? WHERE batch IS NULL AND upload_id = ?', [upBatch, up.id]);
+        }
       }
     }
   } catch (e) {}

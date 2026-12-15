@@ -24,7 +24,18 @@ let currentFileMeta = null;
 let currentPreviewColumns = null;
 let currentPreviewFilename = '';
 let currentPreviewStatus = 'preview';
+let currentPreviewBatch = '';
 let currentEditRecordIdx = -1;
+
+window.setPreviewTargetBatch = function(val) {
+  currentPreviewBatch = String(val || '').trim();
+  if (Array.isArray(currentPreviewRecords)) {
+    currentPreviewRecords = currentPreviewRecords.map(r => ({
+      ...r,
+      batch: currentPreviewBatch || r.batch
+    }));
+  }
+};
 
 /**
  * Robust Admin Fetch wrapper:
@@ -36,7 +47,7 @@ async function adminFetch(url, options = {}) {
     'Accept': 'application/json'
   }, options.headers || {});
 
-  const res = await fetch(url, { ...options, headers });
+  const res = await fetch(url, { cache: 'no-store', ...options, headers });
   if (res.status === 401) {
     console.warn('[Admin] Session expired or unauthorized.');
     showAdminLogin();
@@ -516,7 +527,8 @@ window.confirmPreviewData = async function() {
       body: JSON.stringify({
         uploadId: currentPreviewUploadId,
         records: currentPreviewRecords,
-        detectedType: currentPreviewType
+        detectedType: currentPreviewType,
+        targetBatch: currentPreviewBatch || undefined
       })
     });
     const data = await res.json();
@@ -1518,6 +1530,7 @@ function renderPreviewTable(data) {
   currentPreviewColumns = data.columns || null;
   currentPreviewFilename = data.filename || currentPreviewFilename || 'Uploaded File';
   currentPreviewStatus = data.status || 'preview';
+  currentPreviewBatch = String(data.batch || (currentPreviewRecords[0] && currentPreviewRecords[0].batch) || '').trim();
 
   const previewArea = document.getElementById('upload-preview-area');
   const tableContainer = document.getElementById('preview-table-container');
@@ -1573,9 +1586,16 @@ function renderPreviewTable(data) {
 
   if (summaryText) {
     summaryText.dataset.rawSummary = data.summary || '';
+    const batchPresets = ['2022', '2023', '2024', '2025', '2026', '2027'];
+    if (currentPreviewBatch && !batchPresets.includes(currentPreviewBatch)) batchPresets.unshift(currentPreviewBatch);
+    const batchOptionsHtml = [
+      `<option value="" ${!currentPreviewBatch ? 'selected' : ''}>Auto / Shared</option>`,
+      ...batchPresets.map(b => `<option value="${escapeHtml(b)}" ${currentPreviewBatch === b ? 'selected' : ''}>Batch ${escapeHtml(b)}</option>`)
+    ].join('');
     summaryText.innerHTML = `
       <strong>File:</strong> <span class="text-white font-semibold">${escapeHtml(currentPreviewFilename)}</span> |
       <strong>Detected Type:</strong> <span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold">${escapeHtml(String(currentPreviewType).toUpperCase())}</span> |
+      <strong>Target Batch:</strong> <select id="preview-target-batch-select" onchange="window.setPreviewTargetBatch(this.value)" class="inline-block bg-slate-900 border border-[#E6B956]/60 rounded px-2 py-0.5 text-xs font-bold text-[#E6B956] ml-1">${batchOptionsHtml}</select> |
       <strong>Records Extracted:</strong> ${currentPreviewRecords.length} |
       <span class="text-slate-400">${escapeHtml(data.summary || '')}</span>
       ${warningsHtml}

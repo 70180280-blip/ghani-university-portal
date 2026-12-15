@@ -20,7 +20,7 @@ const db = require('../db/pool');
 const { parseUploadedFile } = require('../services/fileParserService');
 const aiService = require('../services/aiService');
 const { logAdminAction } = require('../middleware/security');
-const { extractBatchKey, extractBatchFromText } = require('../utils/batch');
+const { extractBatchKey, extractBatchFromText, extractBatchFromInstruction } = require('../utils/batch');
 
 async function archiveUploadToBlob(filePath, storedFilename, mimeType) {
   if (!process.env.BLOB_READ_WRITE_TOKEN || !filePath || !fs.existsSync(filePath)) {
@@ -149,11 +149,15 @@ async function uploadFile(req, res) {
     const parsedFile = await parseUploadedFile(filePath, originalName, mimeType);
 
     // 2. Fetch active students and courses for mapping
-    const [students] = await db.query('SELECT id, registration_no, name, father_name FROM students');
+    const [students] = await db.query('SELECT id, registration_no, name, father_name, batch FROM students');
     const [courses] = await db.query('SELECT code, title FROM courses');
 
     // 3. AI extraction & normalization (prioritizes high-precision smart spreadsheet parsing)
     const aiExtracted = await aiService.parseAdminUpload(parsedFile, instruction, students, courses);
+    const targetBatch = extractBatchFromInstruction(instruction)
+      || extractBatchKey(aiExtracted.batch)
+      || extractBatchFromText(originalName, aiExtracted.summary, parsedFile.rawTextPreview ? parsedFile.rawTextPreview.slice(0, 1500) : '')
+      || null;
 
     const detectedUploadType = String(aiExtracted.detected_type || 'marks').toLowerCase().trim();
     const needsStudentIdentity = ['students', 'student_list', 'marks', 'attendance', 'exam_slips', 'exam_hall_slips', 'admit_cards'].includes(detectedUploadType);
@@ -179,20 +183,27 @@ async function uploadFile(req, res) {
       let finalRegNo = normalizeRegNo(r.registration_no);
       let rollNumber = r.roll_number ? String(r.roll_number).trim() : '';
       let matchedStudent = null;
+      const recBatch = extractBatchKey(r.batch) || targetBatch || null;
 
       if (needsStudentIdentity) {
         if (finalRegNo) {
           matchedStudent = students.find(s => normalizeRegNo(s.registration_no) === finalRegNo) || null;
+          if (matchedStudent && targetBatch && extractBatchKey(matchedStudent.batch) && extractBatchKey(matchedStudent.batch) !== targetBatch) {
+            needsReview = true;
+            flags.push(`Batch Mismatch: ${finalRegNo} belongs to Batch ${matchedStudent.batch}, while upload targets Batch ${targetBatch}.`);
+          }
         }
 
-        // If registration_no was missing or was actually a class Roll Number (e.g. Exam Hall Slips), resolve via unique Name + Father Name
+        // If registration_no was missing or was actually a class Roll Number (e.g. Exam Hall Slips), resolve via unique Name + Father Name within targetBatch
         if (!matchedStudent) {
           const normSName = normalizeName(r.student_name || r.name);
           const normFName = normalizeName(r.father_name);
-          const nameMatches = students.filter(s =>
-            normalizeName(s.name) === normSName &&
-            (!normFName || normalizeName(s.father_name) === normFName)
-          );
+          const nameMatches = students.filter(s => {
+            if (normalizeName(s.name) !== normSName) return false;
+            if (normFName && normalizeName(s.father_name) !== normFName) return false;
+            if (recBatch && extractBatchKey(s.batch) && extractBatchKey(s.batch) !== recBatch) return false;
+            return true;
+          });
 
           if (nameMatches.length === 1 && (!finalRegNo || detectedUploadType === 'exam_slips' || detectedUploadType === 'exam_hall_slips' || detectedUploadType === 'admit_cards')) {
             matchedStudent = nameMatches[0];
@@ -222,6 +233,7 @@ async function uploadFile(req, res) {
         ...r,
         ...(finalRegNo ? { registration_no: finalRegNo } : {}),
         ...(rollNumber ? { roll_number: rollNumber } : {}),
+        ...(recBatch ? { batch: recBatch } : {}),
         student_id: matchedStudent ? matchedStudent.id : (r.student_id || null),
         flags,
         needsReview,
@@ -273,7 +285,7 @@ async function uploadFile(req, res) {
       instruction || '',
       aiExtracted.detected_type || 'marks',
       validatedRecords.length,
-      JSON.stringify({ ...aiExtracted, blobUrl, rawTextPreview, fileMeta, columns, records: validatedRecords, warnings: previewWarnings }),
+      JSON.stringify({ ...aiExtracted, batch: targetBatch, blobUrl, rawTextPreview, fileMeta, columns, records: validatedRecords, warnings: previewWarnings }),
       adminUser
     ]);
 
@@ -288,6 +300,7 @@ async function uploadFile(req, res) {
       filename: originalName,
       fileType: parsedFile.fileType,
       detectedType: aiExtracted.detected_type || 'marks',
+      batch: targetBatch,
       summary: aiExtracted.summary,
       courseCode: aiExtracted.course_code,
       columns,
@@ -307,7 +320,7 @@ async function uploadFile(req, res) {
  */
 async function confirmUpload(req, res) {
   try {
-    const { uploadId, records, detectedType, courseCode, semesterNumber } = req.body;
+    const { uploadId, records, detectedType, courseCode, semesterNumber, targetBatch } = req.body;
     const adminUser = req.session.admin?.username || 'admin';
 
     const [uploads] = await db.query('SELECT * FROM uploads WHERE id = ?', [uploadId]);
@@ -323,6 +336,11 @@ async function confirmUpload(req, res) {
     const type = String(detectedType || uploads[0].detected_type || 'marks').toLowerCase().trim();
     const semNum = Number(semesterNumber) || Number(parsedExtracted.semester_number) || Number(uploads[0].semester_number) || 1;
     const course = (courseCode || parsedExtracted.course_code || (semNum === 1 ? 'CS101' : 'CS401')).trim();
+    const resolvedTargetBatch = extractBatchKey(targetBatch)
+      || extractBatchKey(parsedExtracted.batch)
+      || extractBatchFromInstruction(uploads[0].instruction)
+      || extractBatchFromText(uploads[0].original_filename, parsedExtracted.summary)
+      || null;
 
     let savedCount = 0;
     const recordsList = Array.isArray(records) ? records : (records && Array.isArray(records.records) ? records.records : []);
@@ -399,7 +417,7 @@ async function confirmUpload(req, res) {
     }
 
     // Pre-load existing students in one query so matching & resolution avoid N+1 remote roundtrips
-    const [existingStudents] = await db.query('SELECT id, registration_no, name, father_name FROM students');
+    const [existingStudents] = await db.query('SELECT id, registration_no, name, father_name, batch FROM students');
     const studentByReg = new Map();
     const studentsByNames = new Map();
     for (const st of existingStudents) {
@@ -424,13 +442,15 @@ async function confirmUpload(req, res) {
         const phone = String(r.phone || r.student_phone || '').trim().slice(0, 32);
         const fatherPhone = String(r.father_phone || r.guardian_phone || '').trim().slice(0, 32);
         const prog = String(r.program_code || 'BSCS').trim().toUpperCase().slice(0, 16) || 'BSCS';
-        const batch = String(r.batch || 'Fall 2024').trim().slice(0, 16) || 'Fall 2024';
+        const batch = resolvedTargetBatch || extractBatchKey(r.batch) || String(r.batch || 'Fall 2024').trim().slice(0, 16) || 'Fall 2024';
         const sem = Number(r.current_semester) || 1;
 
         if (!regNo) {
-          const matches = studentsByNames.get(`${normalizeName(sName)}:::${normalizeName(fName)}`) || [];
-          if (matches.length === 1) {
-            regNo = normalizeRegNo(matches[0].registration_no);
+          const allMatches = studentsByNames.get(`${normalizeName(sName)}:::${normalizeName(fName)}`) || [];
+          const batchKey = extractBatchKey(batch);
+          const scopedMatches = batchKey ? allMatches.filter(m => extractBatchKey(m.batch) === batchKey) : allMatches;
+          if (scopedMatches.length === 1) {
+            regNo = normalizeRegNo(scopedMatches[0].registration_no);
           } else {
             continue;
           }
@@ -504,7 +524,7 @@ async function confirmUpload(req, res) {
             const sName = cleanText(r.student_name || r.name) || 'New Student';
             const fName = cleanText(r.father_name) || 'Guardian';
             const prog = mapProgramCode(r.program_code || r.program);
-            const batch = String(r.batch || 'Fall 2024').trim().slice(0, 16) || 'Fall 2024';
+            const batch = resolvedTargetBatch || extractBatchKey(r.batch) || String(r.batch || 'Fall 2024').trim().slice(0, 16) || 'Fall 2024';
             const phone = String(r.phone || '').trim().slice(0, 32);
             const fatherPhone = String(r.father_phone || '').trim().slice(0, 32);
             if (!missingStudents.some(ms => ms[0] === regNo)) {
@@ -539,7 +559,7 @@ async function confirmUpload(req, res) {
             ON DUPLICATE KEY UPDATE updated_at = NOW()
           `, chunk.flat());
         }
-        const [reloaded] = await db.query('SELECT id, registration_no, name, father_name FROM students');
+        const [reloaded] = await db.query('SELECT id, registration_no, name, father_name, batch FROM students');
         for (const st of reloaded) {
           const nr = normalizeRegNo(st.registration_no);
           if (nr) studentByReg.set(nr, st);
@@ -567,19 +587,28 @@ async function confirmUpload(req, res) {
 
       for (const r of recordsList) {
         let studentId = r.student_id;
+        let matchedObj = null;
         let regNo = normalizeRegNo(r.registration_no || r.roll_number);
+        const recBatchKey = resolvedTargetBatch || extractBatchKey(r.batch);
         if (!studentId) {
           if (regNo && studentByReg.has(regNo)) {
-            studentId = studentByReg.get(regNo).id;
+            matchedObj = studentByReg.get(regNo);
+            studentId = matchedObj.id;
           } else {
-            const matches = studentsByNames.get(`${normalizeName(r.student_name || r.name)}:::${normalizeName(r.father_name)}`) || [];
+            const rawMatches = studentsByNames.get(`${normalizeName(r.student_name || r.name)}:::${normalizeName(r.father_name)}`) || [];
+            const matches = recBatchKey
+              ? rawMatches.filter(m => !extractBatchKey(m.batch) || extractBatchKey(m.batch) === recBatchKey)
+              : rawMatches;
             if (matches.length === 1) {
+              matchedObj = matches[0];
               studentId = matches[0].id;
               if (!regNo || type === 'exam_slips' || type === 'exam_hall_slips' || type === 'admit_cards') {
                 regNo = normalizeRegNo(matches[0].registration_no);
               }
             }
           }
+        } else {
+          matchedObj = Array.from(studentByReg.values()).find(s => Number(s.id) === Number(studentId)) || null;
         }
 
         const targetCourse = (r.course_code || defaultCourse).trim().slice(0, 16);
@@ -588,8 +617,12 @@ async function confirmUpload(req, res) {
           const sName = cleanText(r.student_name);
           const fName = cleanText(r.father_name);
           if (!studentId && sName) {
-            const byName = studentsByNames.get(`${normalizeName(sName)}:::${normalizeName(fName)}`) || [];
+            const rawByName = studentsByNames.get(`${normalizeName(sName)}:::${normalizeName(fName)}`) || [];
+            const byName = recBatchKey
+              ? rawByName.filter(m => !extractBatchKey(m.batch) || extractBatchKey(m.batch) === recBatchKey)
+              : rawByName;
             if (byName.length === 1) {
+              matchedObj = byName[0];
               studentId = byName[0].id;
               if (!regNo) regNo = normalizeRegNo(byName[0].registration_no);
             }
@@ -597,15 +630,17 @@ async function confirmUpload(req, res) {
           const rollNo = String(r.roll_number || r.registration_no || '').trim();
           const prog = mapProgramCode(r.program_code || r.program);
           const sem = parseInt(r.semester_number || r.semester, 10) || semNum || 8;
+          const slipBatch = recBatchKey || (matchedObj ? extractBatchKey(matchedObj.batch) : null) || null;
           const venue = String(r.exam_venue || 'Sheikhupura Campus - Examination Hall').trim();
           const scheduleArr = (Array.isArray(r.schedule) && r.schedule.length) ? r.schedule : (Array.isArray(r.courses) ? r.courses : []);
           const scheduleStr = JSON.stringify(scheduleArr);
-          slipsBulk.push([uploadId, studentId || null, regNo || rollNo, sName, fName, rollNo, prog, sem, venue, scheduleStr]);
+          slipsBulk.push([uploadId, studentId || null, regNo || rollNo, sName, fName, rollNo, prog, sem, slipBatch, venue, scheduleStr]);
           savedCount++;
         } else if (type === 'timetable') {
           const pCode = mapProgramCode(r.program_code || r.program || parsedExtracted.program_code);
           const sem = parseInt(r.semester_number || r.semester || parsedExtracted.semester_number, 10) || semNum || 1;
-          const tBatch = extractBatchKey(r.batch || parsedExtracted.batch)
+          const tBatch = resolvedTargetBatch
+            || extractBatchKey(r.batch || parsedExtracted.batch)
             || extractBatchFromText(uploads[0].instruction, uploads[0].original_filename, parsedExtracted.summary)
             || null;
           const day = cleanText(r.day || r.day_of_week || 'Monday').slice(0, 16);
@@ -619,7 +654,7 @@ async function confirmUpload(req, res) {
           const tRoom = cleanText(r.room || r.venue || 'TBA').slice(0, 32);
           const tSec = String(r.section || 'A').trim().slice(0, 8) || 'A';
           timetableScopes.add(`${pCode}:::${sem}:::${tBatch || ''}`);
-          timetableBulk.push([pCode, sem, tBatch, tSec, day, startTime, endTime, tCode, tTitle, tTeacher, tRoom]);
+          timetableBulk.push([pCode, sem, tBatch, uploadId, tSec, day, startTime, endTime, tCode, tTitle, tTeacher, tRoom]);
           savedCount++;
         } else if (type === 'attendance') {
           if (!studentId) continue;
@@ -682,6 +717,7 @@ async function confirmUpload(req, res) {
       if (timetableBulk.length > 0) {
         try {
           await db.query('ALTER TABLE timetable ADD COLUMN IF NOT EXISTS batch VARCHAR(32)');
+          await db.query('ALTER TABLE timetable ADD COLUMN IF NOT EXISTS upload_id INT');
         } catch (e) {}
         for (const scope of timetableScopes) {
           const [sProg, sSem, sBatch] = scope.split(':::');
@@ -701,21 +737,26 @@ async function confirmUpload(req, res) {
         }
         for (let i = 0; i < timetableBulk.length; i += 100) {
           const chunk = timetableBulk.slice(i, i + 100);
-          const ph = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
+          const ph = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
           await db.query(`
-            INSERT INTO timetable (program_code, semester_number, batch, section, day_of_week, start_time, end_time, course_code, course_title, teacher_name, room)
+            INSERT INTO timetable (program_code, semester_number, batch, upload_id, section, day_of_week, start_time, end_time, course_code, course_title, teacher_name, room)
             VALUES ${ph}
           `, chunk.flat());
         }
       }
 
       // Bulk commit slips and sync student current_semester to latest issued slip semester
+      if (slipsBulk.length > 0) {
+        try {
+          await db.query('ALTER TABLE exam_hall_slips ADD COLUMN IF NOT EXISTS batch VARCHAR(32)');
+        } catch (e) {}
+      }
       for (let i = 0; i < slipsBulk.length; i += 50) {
         const chunk = slipsBulk.slice(i, i + 50);
-        const ph = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
+        const ph = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
         await db.query(`
           INSERT INTO exam_hall_slips
-            (upload_id, student_id, registration_no, student_name, father_name, roll_number, program_code, semester_number, exam_venue, schedule_json)
+            (upload_id, student_id, registration_no, student_name, father_name, roll_number, program_code, semester_number, batch, exam_venue, schedule_json)
           VALUES ${ph}
           ON DUPLICATE KEY UPDATE
             student_id = COALESCE(VALUES(student_id), exam_hall_slips.student_id),
@@ -723,6 +764,7 @@ async function confirmUpload(req, res) {
             father_name = VALUES(father_name),
             roll_number = VALUES(roll_number),
             program_code = VALUES(program_code),
+            batch = COALESCE(VALUES(batch), exam_hall_slips.batch),
             exam_venue = VALUES(exam_venue),
             schedule_json = VALUES(schedule_json),
             upload_id = VALUES(upload_id)
@@ -810,7 +852,7 @@ async function confirmUpload(req, res) {
       detected_type: type,
       course_code: type === 'timetable' ? null : course,
       semester_number: semNum,
-      batch: parsedExtracted.batch || extractBatchFromText(uploads[0]?.instruction, uploads[0]?.original_filename, parsedExtracted.summary) || null,
+      batch: resolvedTargetBatch || parsedExtracted.batch || extractBatchFromText(uploads[0]?.instruction, uploads[0]?.original_filename, parsedExtracted.summary) || null,
       records: recordsList
     });
     await db.query('UPDATE uploads SET status = ?, detected_type = ?, record_count = ?, extracted_json = ? WHERE id = ?', ['confirmed', type, savedCount, updatedExtractedJson, uploadId]);
@@ -850,8 +892,11 @@ async function deleteUpload(req, res) {
     // 4. Remove exam slips created by this upload
     await db.query('DELETE FROM exam_hall_slips WHERE upload_id = ?', [id]);
 
-    // 4b. If this upload was a weekly timetable, remove affected timetable slots unless another confirmed timetable covers them
+    // 4b. If this upload was a weekly timetable, remove ONLY this upload's batch-scoped slots
     if (String(upload.detected_type || '').toLowerCase() === 'timetable') {
+      try {
+        await db.query('DELETE FROM timetable WHERE upload_id = ?', [id]);
+      } catch (e) {}
       try {
         const [remainingTt] = await db.query(
           "SELECT id FROM uploads WHERE id != ? AND status = 'confirmed' AND detected_type = 'timetable'",
@@ -862,7 +907,7 @@ async function deleteUpload(req, res) {
         } else {
           const parsed = JSON.parse(upload.extracted_json || '{}');
           const list = Array.isArray(parsed) ? parsed : (parsed.records || []);
-          const fallbackBatch = extractBatchFromText(upload.instruction, upload.original_filename, parsed.summary) || '';
+          const fallbackBatch = extractBatchFromInstruction(upload.instruction) || extractBatchFromText(upload.original_filename, parsed.summary) || '';
           const scopes = new Set();
           for (const item of list) {
             const p = String(item.program_code || parsed.program_code || 'BSCS').trim().toUpperCase().slice(0, 16);
@@ -970,6 +1015,7 @@ async function getUploadDetails(req, res) {
         fileType: row.file_type,
         instruction: row.instruction || '',
         detectedType: row.detected_type || parsed.detected_type || 'marks',
+        batch: extractBatchKey(parsed.batch) || extractBatchFromInstruction(row.instruction) || extractBatchFromText(row.original_filename, parsed.summary) || null,
         status: row.status,
         recordCount: row.record_count,
         createdAt: row.created_at,
