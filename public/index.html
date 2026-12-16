@@ -91,8 +91,10 @@
         </div>
       </div>
 
-      <!-- Right Controls: Theme Toggle, Profile Info, Logout -->
+      <!-- Right Controls: Live Clock, Theme Toggle, Profile Info, Logout -->
       <div class="flex items-center gap-3">
+        <!-- Live Google-Synced Date & Time -->
+        <span data-live-clock class="hidden lg:inline-flex items-center px-2.5 py-1 rounded-lg bg-white/10 border border-[#C89028]/35 text-[11px] font-mono text-[#E8C068] whitespace-nowrap" title="Live Pakistan Standard Time (Google-Synced)"></span>
         <!-- Theme Toggle -->
         <button id="theme-toggle-btn" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 transition text-[#DBE6F2] hover:text-white flex items-center gap-1.5 cursor-pointer shadow-sm" title="Toggle Dark/Light Mode">
           <span id="theme-icon"></span>
@@ -412,13 +414,14 @@
 
   <!-- Footer -->
   <footer class="mt-auto py-6 text-center text-xs text-slate-500 border-t border-slate-800/80 no-print">
-    <p>Ghani University &copy; 2026 Ghani University, Sheikhupura, Pakistan.</p>
+    <p>Ghani University &copy; <span data-live-year>2026</span> Ghani University, Sheikhupura, Pakistan.</p>
     <p class="mt-1 text-[11px] text-slate-600">Official Student Academic Information Portal</p>
   </footer>
 
   <!-- Frontend Logic & 3D Desktop World Globe -->
+  <script src="/js/live-clock.js?v=20261216_live"></script>
   <script src="/js/orbital-type.js?v=20261215_palette"></script>
-  <script src="/js/portal.js?v=20261216_attsummary2"></script>
+  <script src="/js/portal.js?v=20261216_liveyear"></script>
 </body>
 </html>
 

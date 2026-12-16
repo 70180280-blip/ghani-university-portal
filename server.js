@@ -42,6 +42,7 @@ const helmet = require('helmet');
 
 const db = require('./src/db/pool');
 const universityConfig = require('./config/university');
+const { getLiveTimePayload } = require('./src/utils/academicTime');
 const studentRoutes = require('./src/routes/studentRoutes');
 const adminRoutes = require('./src/routes/adminRoutes');
 
@@ -155,6 +156,29 @@ app.get('/api/config', (req, res) => {
     colors: universityConfig.colors,
     minimumAttendance: universityConfig.minimumAttendance
   });
+});
+
+// Live Google-Synced Time, Year & Academic Session Endpoint
+app.get('/api/system/time', async (req, res) => {
+  try {
+    const payload = await getLiveTimePayload();
+    res.json(payload);
+  } catch (err) {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth() + 1;
+    res.json({
+      success: true,
+      source: 'server-clock',
+      iso: now.toISOString(),
+      epochMs: now.getTime(),
+      year,
+      month,
+      academicSession: month >= 8 ? `${year}-${year + 1}` : `${year - 1}-${year}`,
+      currentTerm: month >= 8 ? `Fall ${year}` : month >= 6 ? `Summer ${year}` : `Spring ${year}`,
+      timezone: 'Asia/Karachi'
+    });
+  }
 });
 
 // 404 Handler

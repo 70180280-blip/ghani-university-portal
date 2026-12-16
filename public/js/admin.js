@@ -1602,7 +1602,11 @@ function renderPreviewTable(data) {
 
   if (summaryText) {
     summaryText.dataset.rawSummary = data.summary || '';
-    const batchPresets = ['2022', '2023', '2024', '2025', '2026', '2027'];
+    const maxBatchYear = ((window.GU_LIVE_TIME && window.GU_LIVE_TIME.getYear()) || new Date().getFullYear()) + 1;
+    const batchPresets = [];
+    for (let y = 2022; y <= Math.max(maxBatchYear, 2027); y++) {
+      batchPresets.push(String(y));
+    }
     if (currentPreviewBatch && !batchPresets.includes(currentPreviewBatch)) batchPresets.unshift(currentPreviewBatch);
     const batchOptionsHtml = [
       `<option value="" ${!currentPreviewBatch ? 'selected' : ''}>Auto / Shared</option>`,

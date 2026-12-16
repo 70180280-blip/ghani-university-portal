@@ -72,10 +72,12 @@ window.openView = function (viewName) {
       title.innerText = 'Examination Admit Card';
       loadAdmitCardView(body);
       break;
-    case 'academic-calendar':
-      title.innerText = 'Ghani University - Official Academic Calendar 2026-2027';
+    case 'academic-calendar': {
+      const liveSession = (window.GU_LIVE_TIME && window.GU_LIVE_TIME.getAcademicSession()) || `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`;
+      title.innerText = `Ghani University - Official Academic Calendar ${liveSession}`;
       loadAcademicCalendarView(body);
       break;
+    }
     case 'what-if':
       title.innerText = 'CGPA Goal Calculator & Simulator';
       loadWhatIfView(body);
@@ -595,11 +597,14 @@ async function loadResultsView(container) {
               <div>
                 <label class="block text-xs font-semibold text-slate-300 mb-1.5">Year: <span class="text-[#C89028] font-bold">*</span></label>
                 <select id="result-filter-year" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500 transition shadow-inner">
-                  <option value="2026">2026</option>
-                  <option value="2025">2025</option>
-                  <option value="2024">2024</option>
-                  <option value="2023">2023</option>
-                  <option value="2022">2022</option>
+                  ${(() => {
+                    const maxYr = (window.GU_LIVE_TIME && window.GU_LIVE_TIME.getYear()) || new Date().getFullYear();
+                    const opts = [];
+                    for (let y = Math.max(maxYr, 2026); y >= 2022; y--) {
+                      opts.push(`<option value="${y}">${y}</option>`);
+                    }
+                    return opts.join('');
+                  })()}
                 </select>
               </div>
               <div>

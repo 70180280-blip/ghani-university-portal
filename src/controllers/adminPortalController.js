@@ -1787,10 +1787,11 @@ async function assignCourseToTeacher(req, res) {
       return res.status(400).json({ success: false, error: 'Course already assigned to this teacher.' });
     }
 
+    const { getCurrentAcademicSession } = require('../utils/academicTime');
     await db.query(
       `INSERT INTO teacher_course_assignments (teacher_id, course_code, section, academic_year, term)
        VALUES (?, ?, ?, ?, ?)`,
-      [id, course_code, section || 'A', academic_year || '2026-2027', term || 'Fall']
+      [id, course_code, section || 'A', academic_year || getCurrentAcademicSession(), term || 'Fall']
     );
 
     // Auto-create course group conversation on Slate if not yet created
