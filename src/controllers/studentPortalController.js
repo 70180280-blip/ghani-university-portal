@@ -593,7 +593,7 @@ async function getAttendanceReport(req, res) {
 
     // Fetch all attendance records strictly for this student & batch with course details
     const [rawRecords] = await db.query(`
-      SELECT a.*, c.title as course_title, c.credit_hours
+      SELECT a.*, c.title as course_title, c.credit_hours, c.lab_hours
       FROM attendance a
       JOIN courses c ON a.course_code = c.code
       WHERE a.student_id = ?
@@ -613,6 +613,7 @@ async function getAttendanceReport(req, res) {
           course_code: r.course_code,
           course_title: r.course_title,
           credit_hours: r.credit_hours,
+          lab_hours: r.lab_hours || 0,
           records: []
         });
       }
@@ -632,9 +633,23 @@ async function getAttendanceReport(req, res) {
     let totalPresent = 0;
     let totalConducted = 0;
 
+    const semNum = parseInt(student.current_semester, 10);
+    const ordinalSem = semNum > 0
+      ? `${semNum}${semNum % 100 >= 11 && semNum % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[semNum % 10] || 'th')}`
+      : '';
+    const progCode = String(student.program_code || 'BSCS').trim();
+    const secLabel = student.section
+      ? `Section ${student.section}`
+      : (student.batch ? `Batch ${student.batch}` : '');
+    const defaultClassType = [ordinalSem, progCode, secLabel].filter(Boolean).join(' ');
+
     for (const [code, item] of courseMap.entries()) {
       const metrics = calculateAttendanceMetrics(item.records);
       const absenceStats = calculateAbsencesAllowed(metrics.present, metrics.total, 32);
+      const isLab = Number(item.lab_hours) > 0 || /L$/i.test(String(item.course_code || '')) || /\blab\b/i.test(String(item.course_title || ''));
+      const netPct = metrics.total > 0
+        ? Math.round(((metrics.present + (metrics.leave || 0)) / metrics.total) * 10000) / 100
+        : metrics.percentage;
 
       totalPresent += metrics.present;
       totalConducted += metrics.total;
@@ -643,11 +658,15 @@ async function getAttendanceReport(req, res) {
         course_code: item.course_code,
         course_title: item.course_title,
         credit_hours: item.credit_hours,
+        lab_hours: item.lab_hours || 0,
+        class_type: defaultClassType || 'BSCS',
+        category: isLab ? 'LAB' : 'LECT',
         total: metrics.total,
         present: metrics.present,
         absent: metrics.absent,
         leave: metrics.leave,
         percentage: metrics.percentage,
+        net_percentage: netPct,
         isAtRisk: metrics.isAtRisk,
         absencesAllowedNow: absenceStats.consecutiveAllowedNow,
         semesterAbsencesAllowed: absenceStats.totalRemainingInSemester

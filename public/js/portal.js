@@ -808,110 +808,64 @@ async function loadAttendanceView(container) {
           <div class="h-48"><canvas id="attendanceChart"></canvas></div>
         </div>
 
-        <div class="rounded-xl bg-slate-800/40 border border-slate-700 overflow-hidden">
-          <div class="px-4 py-3 border-b border-slate-700/80 flex items-center justify-between">
-            <h4 class="text-sm font-semibold text-slate-200">Attendance Summary</h4>
-            <span class="text-[11px] text-slate-400">Click <strong class="text-slate-200">+</strong> on any course to view daily dates</span>
+        <div class="rounded-lg bg-slate-950/90 border border-slate-600/80 overflow-hidden shadow-lg">
+          <div class="px-3 py-2 bg-slate-900 border-b border-slate-600/80 flex items-center justify-between">
+            <h4 class="text-sm font-bold text-white tracking-wide">Attendance Summary</h4>
+            <span class="text-[11px] text-slate-400">Select a course row to inspect daily attendance</span>
           </div>
           <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs border-collapse">
+            <table class="w-full text-left text-xs border-collapse" id="attendanceSummaryTable">
               <thead>
-                <tr class="bg-slate-900/70 text-slate-300 border-b border-slate-700">
-                  <th class="px-3 py-2.5 w-10 text-center"></th>
-                  <th class="px-3 py-2.5 font-semibold whitespace-nowrap">Course Code</th>
-                  <th class="px-3 py-2.5 font-semibold whitespace-nowrap">Course Name</th>
-                  <th class="px-3 py-2.5 font-semibold whitespace-nowrap">Class Type</th>
-                  <th class="px-3 py-2.5 font-semibold text-center whitespace-nowrap">Present</th>
-                  <th class="px-3 py-2.5 font-semibold text-center whitespace-nowrap">Absents</th>
-                  <th class="px-3 py-2.5 font-semibold text-center whitespace-nowrap">Percentage (%)</th>
-                  <th class="px-3 py-2.5 font-semibold text-center whitespace-nowrap">Net Att(%)</th>
-                  <th class="px-3 py-2.5 font-semibold whitespace-nowrap">Category</th>
+                <tr class="bg-black text-white border-b border-slate-600">
+                  <th class="px-2.5 py-2 w-9 text-center border-r border-slate-700"></th>
+                  <th class="px-3 py-2 font-bold whitespace-nowrap border-r border-slate-700">Course Code</th>
+                  <th class="px-3 py-2 font-bold whitespace-nowrap border-r border-slate-700">Course Name</th>
+                  <th class="px-3 py-2 font-bold whitespace-nowrap border-r border-slate-700">Class Type</th>
+                  <th class="px-3 py-2 font-bold text-right whitespace-nowrap border-r border-slate-700">Present</th>
+                  <th class="px-3 py-2 font-bold text-right whitespace-nowrap border-r border-slate-700">Absents</th>
+                  <th class="px-3 py-2 font-bold text-right whitespace-nowrap border-r border-slate-700">Percentage (%)</th>
+                  <th class="px-3 py-2 font-bold text-right whitespace-nowrap border-r border-slate-700">Net Att(%)</th>
+                  <th class="px-3 py-2 font-bold whitespace-nowrap">Category</th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-slate-800/80">
+              <tbody>
     `;
 
-    const allCalendar = Array.isArray(data.calendarRecords) ? data.calendarRecords : [];
-
     data.courses.forEach((c, idx) => {
-      const isRisk = c.isAtRisk;
       const pctNum = Number(c.percentage) || 0;
-      const netAttPct = c.total > 0
-        ? Math.round(((c.present + (c.leave || 0)) / c.total) * 10000) / 100
-        : pctNum;
+      const netAttPct = c.net_percentage !== undefined
+        ? Number(c.net_percentage)
+        : (c.total > 0 ? Math.round(((c.present + (c.leave || 0)) / c.total) * 10000) / 100 : pctNum);
       const codeStr = String(c.course_code || '');
-      const classType = codeStr === 'OVERALL'
-        ? 'General'
-        : (/L$/i.test(codeStr) || /lab/i.test(String(c.course_title || '')))
-          ? 'Lab'
-          : 'Lecture';
-      const categoryLabel = isRisk
-        ? 'Short Attendance (<75%)'
-        : pctNum < 80
-          ? 'Warning (75–79%)'
-          : 'Regular / Safe';
-      const categoryClass = isRisk
-        ? 'bg-red-500/20 text-red-400 border border-red-500/40'
-        : pctNum < 80
-          ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-          : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
-
-      const courseLogs = allCalendar.filter(r => String(r.course_code || '') === codeStr);
+      const classTypeStr = String(c.class_type || 'BSCS');
+      const categoryStr = String(c.category || ((/L$/i.test(codeStr) || /\blab\b/i.test(String(c.course_title || ''))) ? 'LAB' : 'LECT'));
+      const isSelected = idx === 0;
 
       html += `
-                <tr class="hover:bg-slate-800/60 transition-colors">
-                  <td class="px-3 py-2.5 text-center">
-                    <button
-                      type="button"
-                      onclick="window.toggleCourseAttendanceDetail(${idx})"
-                      id="att-toggle-btn-${idx}"
-                      aria-expanded="false"
-                      title="Expand daily log for ${escapeHtml(codeStr)}"
-                      class="w-6 h-6 inline-flex items-center justify-center rounded border border-slate-600 bg-slate-900/70 text-slate-200 hover:border-[#C89028] hover:text-[#C89028] font-bold text-xs"
-                    >+</button>
+                <tr
+                  id="att-summary-row-${idx}"
+                  data-course-code="${escapeHtml(codeStr)}"
+                  onclick="window.selectAttendanceSummaryCourse(${idx}, '${escapeHtml(codeStr).replace(/'/g, "\\'")}')"
+                  class="cursor-pointer border-b border-slate-700/80 transition-colors ${isSelected ? 'bg-[#1a5282] text-white' : 'bg-slate-900/70 text-slate-200 hover:bg-slate-800/80'}"
+                >
+                  <td class="px-2.5 py-2 text-center border-r border-slate-700/80">
+                    <input
+                      type="radio"
+                      name="attCourseRadio"
+                      id="att-radio-${idx}"
+                      ${isSelected ? 'checked' : ''}
+                      aria-label="Select ${escapeHtml(codeStr)}"
+                      class="accent-white cursor-pointer w-3.5 h-3.5 align-middle"
+                    />
                   </td>
-                  <td class="px-3 py-2.5 font-mono font-semibold text-slate-200 whitespace-nowrap">${escapeHtml(codeStr)}</td>
-                  <td class="px-3 py-2.5 text-slate-200">${escapeHtml(c.course_title || codeStr)}</td>
-                  <td class="px-3 py-2.5 text-slate-300 whitespace-nowrap">${classType}</td>
-                  <td class="px-3 py-2.5 text-center font-semibold text-emerald-400">${c.present}</td>
-                  <td class="px-3 py-2.5 text-center font-semibold text-red-400">${c.absent}</td>
-                  <td class="px-3 py-2.5 text-center font-bold ${isRisk ? 'text-red-400' : 'text-[#C89028]'}">${pctNum.toFixed(2)}%</td>
-                  <td class="px-3 py-2.5 text-center font-semibold text-slate-200">${netAttPct.toFixed(2)}%</td>
-                  <td class="px-3 py-2.5 whitespace-nowrap">
-                    <span class="inline-block px-2 py-0.5 rounded text-[11px] font-semibold ${categoryClass}">${categoryLabel}</span>
-                  </td>
-                </tr>
-                <tr id="att-detail-row-${idx}" class="hidden bg-slate-900/60">
-                  <td colspan="9" class="px-4 py-3">
-                    <div class="space-y-2">
-                      <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
-                        <span>Total Sessions: <strong class="text-slate-200">${c.total}</strong> | Leave: <strong class="text-slate-200">${c.leave || 0}</strong></span>
-                        <span>Can miss: <strong class="text-white">${c.absencesAllowedNow}</strong> more class(es)</span>
-                      </div>
-                      ${courseLogs.length > 0 ? `
-                        <div class="max-h-44 overflow-y-auto divide-y divide-slate-800/80 rounded border border-slate-800 bg-slate-950/50">
-                          ${courseLogs.map(r => {
-                            const stLower = String(r.status || 'absent').toLowerCase();
-                            const stLabel = stLower === 'present' ? 'Present' : stLower === 'leave' ? 'Leave' : 'Absent';
-                            const stCls = stLower === 'present'
-                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                              : stLower === 'leave'
-                                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                                : 'bg-red-500/20 text-red-400 border border-red-500/40';
-                            return `
-                              <div class="px-3 py-1.5 flex items-center justify-between text-[11px]">
-                                <div class="flex items-center gap-2">
-                                  <span class="font-mono text-slate-200">${escapeHtml(r.date || '')}</span>
-                                  ${r.remarks ? `<span class="text-slate-400">${escapeHtml(r.remarks)}</span>` : ''}
-                                </div>
-                                <span class="px-2 py-0.5 rounded font-semibold ${stCls}">${escapeHtml(stLabel)}</span>
-                              </div>
-                            `;
-                          }).join('')}
-                        </div>
-                      ` : `<p class="text-[11px] text-slate-500">No individual date logs recorded for this course.</p>`}
-                    </div>
-                  </td>
+                  <td class="px-3 py-2 font-mono whitespace-nowrap border-r border-slate-700/80">${escapeHtml(codeStr)}</td>
+                  <td class="px-3 py-2 whitespace-nowrap border-r border-slate-700/80">${escapeHtml(c.course_title || codeStr)}</td>
+                  <td class="px-3 py-2 whitespace-nowrap border-r border-slate-700/80">${escapeHtml(classTypeStr)}</td>
+                  <td class="px-3 py-2 text-right font-mono tabular-nums border-r border-slate-700/80">${c.present}</td>
+                  <td class="px-3 py-2 text-right font-mono tabular-nums border-r border-slate-700/80">${c.absent}</td>
+                  <td class="px-3 py-2 text-right font-mono tabular-nums border-r border-slate-700/80">${pctNum.toFixed(2)}</td>
+                  <td class="px-3 py-2 text-right font-mono tabular-nums border-r border-slate-700/80">${netAttPct.toFixed(2)}</td>
+                  <td class="px-3 py-2 font-semibold uppercase whitespace-nowrap">${escapeHtml(categoryStr)}</td>
                 </tr>
       `;
     });
@@ -923,28 +877,52 @@ async function loadAttendanceView(container) {
         </div>
     `;
 
-    if (!window.toggleCourseAttendanceDetail) {
-      window.toggleCourseAttendanceDetail = function (idx) {
-        const row = document.getElementById(`att-detail-row-${idx}`);
-        const btn = document.getElementById(`att-toggle-btn-${idx}`);
-        if (!row || !btn) return;
-        const isHidden = row.classList.contains('hidden');
-        row.classList.toggle('hidden', !isHidden);
-        btn.textContent = isHidden ? '−' : '+';
-        btn.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
-      };
-    }
+    window.selectAttendanceSummaryCourse = function (selectedIdx, courseCode) {
+      const rows = document.querySelectorAll('#attendanceSummaryTable tbody tr');
+      rows.forEach((tr, i) => {
+        const radio = document.getElementById(`att-radio-${i}`);
+        if (i === selectedIdx) {
+          tr.classList.remove('bg-slate-900/70', 'text-slate-200', 'hover:bg-slate-800/80');
+          tr.classList.add('bg-[#1a5282]', 'text-white');
+          if (radio) radio.checked = true;
+        } else {
+          tr.classList.remove('bg-[#1a5282]', 'text-white');
+          tr.classList.add('bg-slate-900/70', 'text-slate-200', 'hover:bg-slate-800/80');
+          if (radio) radio.checked = false;
+        }
+      });
+
+      const logItems = document.querySelectorAll('#dailyAuditLogList [data-log-course]');
+      logItems.forEach(el => {
+        if (!courseCode || el.getAttribute('data-log-course') === courseCode) {
+          el.classList.remove('hidden');
+        } else {
+          el.classList.add('hidden');
+        }
+      });
+
+      const filterBadge = document.getElementById('dailyAuditCourseBadge');
+      if (filterBadge) {
+        filterBadge.textContent = courseCode ? `Showing: ${courseCode}` : 'Showing: All Courses';
+      }
+    };
+
+    const initialCourseCode = data.courses[0] ? String(data.courses[0].course_code || '') : '';
 
     html += `
         <div class="p-4 rounded-xl bg-slate-800/40 border border-slate-700">
           <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
-            <h4 class="text-sm font-semibold text-slate-200">Daily Attendance Audit Log</h4>
+            <div class="flex items-center gap-2">
+              <h4 class="text-sm font-semibold text-slate-200">Daily Attendance Audit Log</h4>
+              <span id="dailyAuditCourseBadge" class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40 text-[11px] font-semibold">${initialCourseCode ? `Showing: ${escapeHtml(initialCourseCode)}` : 'Showing: All Courses'}</span>
+              <button type="button" onclick="window.selectAttendanceSummaryCourse(-1, '')" class="px-2 py-0.5 rounded bg-slate-700/70 hover:bg-slate-600 text-slate-200 text-[11px]">Show All</button>
+            </div>
             <div class="flex items-center gap-1.5 text-[11px] font-bold">
               <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">${data.overall.present} Present</span>
               <span class="px-2 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-500/40">${data.overall.absent} Absent</span>
             </div>
           </div>
-          <div class="max-h-72 overflow-y-auto divide-y divide-slate-700/50 text-xs">
+          <div id="dailyAuditLogList" class="max-h-72 overflow-y-auto divide-y divide-slate-700/50 text-xs">
     `;
 
     (data.calendarRecords || []).forEach(r => {
@@ -954,9 +932,10 @@ async function loadAttendanceView(container) {
 
       const dayMatch = String(r.remarks || '').match(/\(([A-Za-z]+)\)/);
       const dayTag = dayMatch ? ` <span class="text-slate-400 font-normal">(${escapeHtml(dayMatch[1])})</span>` : '';
+      const isHiddenInit = initialCourseCode && String(r.course_code || '') !== initialCourseCode;
 
       html += `
-        <div class="py-2 pr-2 flex justify-between items-center text-slate-300">
+        <div data-log-course="${escapeHtml(r.course_code || '')}" class="py-2 pr-2 flex justify-between items-center text-slate-300 ${isHiddenInit ? 'hidden' : ''}">
           <div>
             <span class="font-semibold text-slate-200">${escapeHtml(r.date)}</span>${dayTag}
             <span class="text-slate-400 ml-2">(${escapeHtml(r.course_code)})</span>
