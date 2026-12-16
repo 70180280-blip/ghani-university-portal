@@ -70,7 +70,7 @@ window.switchAdminTab = function(tabName) {
     showAdminLogin();
     return;
   }
-  const tabs = ['upload', 'overview', 'search', 'atrisk', 'students', 'courses', 'audit', 'cleanup'];
+  const tabs = ['upload', 'overview', 'search', 'atrisk', 'students', 'courses', 'audit', 'services', 'cleanup'];
   tabs.forEach(t => {
     const el = document.getElementById(`tab-content-${t}`);
     const btn = document.getElementById(`tab-btn-${t}`);
@@ -102,6 +102,9 @@ window.switchAdminTab = function(tabName) {
     }
     if (tabName === 'atrisk') {
       if (typeof window.loadAtRiskReport === 'function') window.loadAtRiskReport();
+    }
+    if (tabName === 'services') {
+      if (typeof window.loadSapServicesTab === 'function') window.loadSapServicesTab();
     }
     if (tabName === 'students') {
       if (typeof window.loadStudentManager === 'function') window.loadStudentManager();
@@ -2136,3 +2139,216 @@ function formatMarkdown(text) {
     .replace(/\n\n/g, '<br/><br/>')
     .replace(/\n/g, '<br/>');
 }
+
+// ============================================================================
+// ADMIN SAP SERVICES TAB: NOTICES, STUDENT REQUESTS, ADD/DROP, SCHOLARSHIPS
+// ============================================================================
+
+window.loadSapServicesTab = async function () {
+  const container = document.getElementById('sap-services-admin-container');
+  if (!container) return;
+  container.innerHTML = '<div class="p-6 text-xs text-slate-400">Loading SAP Services data...</div>';
+
+  try {
+    const [nRes, rRes, cRes, sRes] = await Promise.all([
+      fetch('/api/admin/notices', { cache: 'no-store' }),
+      fetch('/api/admin/requests', { cache: 'no-store' }),
+      fetch('/api/admin/course-requests', { cache: 'no-store' }),
+      fetch('/api/admin/scholarships', { cache: 'no-store' })
+    ]);
+    const [nData, rData, cData, sData] = await Promise.all([
+      nRes.json(), rRes.json(), cRes.json(), sRes.json()
+    ]);
+
+    const notices = nData.notices || [];
+    const requests = rData.requests || [];
+    const courseReqs = cData.requests || [];
+    const scholarships = sData.scholarships || [];
+
+    const maxYr = ((window.GU_LIVE_TIME && window.GU_LIVE_TIME.getYear()) || new Date().getFullYear()) + 1;
+    const batchOpts = ['<option value="">All Batches</option>'];
+    for (let y = 2022; y <= Math.max(maxYr, 2027); y++) {
+      batchOpts.push(`<option value="${y}">Batch ${y}</option>`);
+    }
+
+    container.innerHTML = `
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- 1. Official Notices -->
+        <div class="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
+          <h3 class="text-sm font-bold text-white">📢 Post Official Notice / Announcement</h3>
+          <form onsubmit="event.preventDefault(); window.adminPostNotice();" class="space-y-3">
+            <input id="adm-notice-title" type="text" required placeholder="Notice Title (e.g. Mid-Term Date Sheet Announced)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+            <div class="grid grid-cols-2 gap-2">
+              <select id="adm-notice-cat" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
+                <option value="General">General</option>
+                <option value="Exam">Exam</option>
+                <option value="Holiday">Holiday</option>
+                <option value="Urgent">Urgent</option>
+              </select>
+              <select id="adm-notice-batch" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
+                ${batchOpts.join('')}
+              </select>
+            </div>
+            <textarea id="adm-notice-body" rows="2" required placeholder="Write official notice details..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"></textarea>
+            <button type="submit" class="px-4 py-2 bg-[#C89028] hover:bg-[#B88010] text-[#003050] font-bold rounded-lg text-xs">Publish Notice</button>
+          </form>
+          <div class="max-h-60 overflow-y-auto space-y-2 pt-2 border-t border-slate-800">
+            ${notices.length === 0 ? '<p class="text-xs text-slate-500">No notices published yet.</p>' : notices.map(n => `
+              <div class="p-3 rounded-lg bg-slate-800/50 border border-slate-700 flex justify-between items-start gap-2 text-xs">
+                <div>
+                  <span class="font-bold text-white">${escapeHtml(n.title)}</span>
+                  <span class="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300">${escapeHtml(n.category)}</span>
+                  <span class="ml-1 text-[10px] text-[#C89028]">${n.target_batch ? `Batch ${escapeHtml(n.target_batch)}` : 'All Batches'}</span>
+                  <p class="text-slate-400 mt-1">${escapeHtml(n.body)}</p>
+                </div>
+                <button onclick="window.adminDeleteNotice(${n.id})" class="px-2 py-1 rounded bg-red-500/20 text-red-400 hover:bg-red-500/30 text-[11px]">Delete</button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <!-- 2. Assign Scholarship / Financial Aid -->
+        <div class="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
+          <h3 class="text-sm font-bold text-white">🎓 Assign Scholarship / Fee Concession</h3>
+          <form onsubmit="event.preventDefault(); window.adminCreateScholarship();" class="space-y-3">
+            <div class="grid grid-cols-2 gap-2">
+              <input id="adm-sch-reg" type="text" required placeholder="Reg No (e.g. 418424)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+              <select id="adm-sch-cat" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
+                <option value="Merit">Merit Scholarship</option>
+                <option value="Need-Based">Need-Based</option>
+                <option value="Kinship">Kinship Concession</option>
+                <option value="PEEF">PEEF / Ehsaas</option>
+              </select>
+            </div>
+            <input id="adm-sch-name" type="text" required placeholder="Scholarship Title (e.g. Dean's Merit Award 50%)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+            <div class="grid grid-cols-2 gap-2">
+              <input id="adm-sch-pct" type="number" step="0.01" min="0" max="100" placeholder="Concession % (e.g. 50)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+              <input id="adm-sch-amt" type="number" step="1" min="0" placeholder="Amount PKR (optional)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+            </div>
+            <button type="submit" class="px-4 py-2 bg-[#C89028] hover:bg-[#B88010] text-[#003050] font-bold rounded-lg text-xs">Assign Scholarship</button>
+          </form>
+          <div class="max-h-60 overflow-y-auto space-y-2 pt-2 border-t border-slate-800">
+            ${scholarships.length === 0 ? '<p class="text-xs text-slate-500">No scholarships assigned yet.</p>' : scholarships.map(s => `
+              <div class="p-3 rounded-lg bg-slate-800/50 border border-slate-700 flex justify-between items-center gap-2 text-xs">
+                <div>
+                  <span class="font-mono text-[#C89028] font-bold">${escapeHtml(s.reg_no)}</span>
+                  <span class="text-white font-semibold ml-1">${escapeHtml(s.student_name || '')}</span>
+                  <p class="text-slate-300">${escapeHtml(s.scholarship_name)} — <strong>${Number(s.concession_percent || 0)}%</strong></p>
+                </div>
+                <button onclick="window.adminDeleteScholarship(${s.id})" class="px-2 py-1 rounded bg-red-500/20 text-red-400 hover:bg-red-500/30 text-[11px]">Remove</button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Student Clearance / Certificate Requests -->
+      <div class="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
+        <h3 class="text-sm font-bold text-white">📄 Student Clearance &amp; Certificate Requests (${requests.length})</h3>
+        <div class="space-y-2 max-h-72 overflow-y-auto">
+          ${requests.length === 0 ? '<p class="text-xs text-slate-500">No student requests yet.</p>' : requests.map(r => `
+            <div class="p-3 rounded-xl bg-slate-800/50 border border-slate-700 flex flex-wrap justify-between items-center gap-3 text-xs">
+              <div>
+                <span class="font-mono text-[#C89028] font-bold">${escapeHtml(r.reg_no)}</span>
+                <span class="text-white font-semibold ml-1">${escapeHtml(r.student_name)}</span>
+                <span class="ml-2 px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-semibold">${escapeHtml(r.request_type)}</span>
+                <p class="text-slate-300 mt-1">${escapeHtml(r.subject)} ${r.details ? `— <span class="text-slate-400">${escapeHtml(r.details)}</span>` : ''}</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded font-bold ${r.status === 'Approved' ? 'bg-emerald-500/20 text-emerald-300' : r.status === 'Rejected' ? 'bg-red-500/20 text-red-300' : 'bg-amber-500/20 text-amber-300'}">${escapeHtml(r.status)}</span>
+                <button onclick="window.adminHandleStudentReq(${r.id}, 'Approved')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">Approve</button>
+                <button onclick="window.adminHandleStudentReq(${r.id}, 'Rejected')" class="px-2.5 py-1 rounded bg-red-600 hover:bg-red-500 text-white font-semibold">Reject</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
+      <!-- 4. Course Add / Drop Requests -->
+      <div class="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
+        <h3 class="text-sm font-bold text-white">📚 Course Add / Drop Requests (${courseReqs.length})</h3>
+        <div class="space-y-2 max-h-72 overflow-y-auto">
+          ${courseReqs.length === 0 ? '<p class="text-xs text-slate-500">No course add/drop requests yet.</p>' : courseReqs.map(r => `
+            <div class="p-3 rounded-xl bg-slate-800/50 border border-slate-700 flex flex-wrap justify-between items-center gap-3 text-xs">
+              <div>
+                <span class="font-mono text-[#C89028] font-bold">${escapeHtml(r.reg_no)}</span>
+                <span class="text-white font-semibold ml-1">${escapeHtml(r.student_name)}</span>
+                <span class="ml-2 px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-bold">${escapeHtml(r.action_type)}</span>
+                <span class="ml-1 font-mono text-slate-200">${escapeHtml(r.course_code)}</span> — <span class="text-slate-300">${escapeHtml(r.course_title)}</span>
+                ${r.reason ? `<p class="text-slate-400 mt-1">${escapeHtml(r.reason)}</p>` : ''}
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded font-bold ${r.status === 'Approved' ? 'bg-emerald-500/20 text-emerald-300' : r.status === 'Rejected' ? 'bg-red-500/20 text-red-300' : 'bg-amber-500/20 text-amber-300'}">${escapeHtml(r.status)}</span>
+                <button onclick="window.adminHandleCourseReq(${r.id}, 'Approved')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">Approve</button>
+                <button onclick="window.adminHandleCourseReq(${r.id}, 'Rejected')" class="px-2.5 py-1 rounded bg-red-600 hover:bg-red-500 text-white font-semibold">Reject</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  } catch (err) {
+    container.innerHTML = `<div class="p-6 text-red-400 text-xs">Failed to load SAP Services: ${escapeHtml(err.message)}</div>`;
+  }
+};
+
+window.adminPostNotice = async function () {
+  const title = document.getElementById('adm-notice-title')?.value;
+  const body = document.getElementById('adm-notice-body')?.value;
+  const category = document.getElementById('adm-notice-cat')?.value;
+  const target_batch = document.getElementById('adm-notice-batch')?.value;
+  const r = await fetch('/api/admin/notices', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title, body, category, target_batch })
+  });
+  const d = await r.json();
+  if (!d.success) return alert(d.error || 'Failed to post notice');
+  window.loadSapServicesTab();
+};
+
+window.adminDeleteNotice = async function (id) {
+  await fetch(`/api/admin/notices/${id}`, { method: 'DELETE' });
+  window.loadSapServicesTab();
+};
+
+window.adminCreateScholarship = async function () {
+  const reg_no = document.getElementById('adm-sch-reg')?.value;
+  const category = document.getElementById('adm-sch-cat')?.value;
+  const scholarship_name = document.getElementById('adm-sch-name')?.value;
+  const concession_percent = document.getElementById('adm-sch-pct')?.value;
+  const amount_pkr = document.getElementById('adm-sch-amt')?.value;
+  const r = await fetch('/api/admin/scholarships', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reg_no, category, scholarship_name, concession_percent, amount_pkr })
+  });
+  const d = await r.json();
+  if (!d.success) return alert(d.error || 'Failed to assign scholarship');
+  window.loadSapServicesTab();
+};
+
+window.adminDeleteScholarship = async function (id) {
+  await fetch(`/api/admin/scholarships/${id}`, { method: 'DELETE' });
+  window.loadSapServicesTab();
+};
+
+window.adminHandleStudentReq = async function (id, status) {
+  const admin_remarks = prompt(`Optional remarks for marking request ${status}:`, '') ?? '';
+  await fetch(`/api/admin/requests/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status, admin_remarks })
+  });
+  window.loadSapServicesTab();
+};
+
+window.adminHandleCourseReq = async function (id, status) {
+  const admin_remarks = prompt(`Optional remarks for marking course request ${status}:`, '') ?? '';
+  await fetch(`/api/admin/course-requests/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status, admin_remarks })
+  });
+  window.loadSapServicesTab();
+};

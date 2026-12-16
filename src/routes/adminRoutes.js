@@ -10,6 +10,7 @@ const fs = require('fs');
 
 const adminAuthController = require('../controllers/adminAuthController');
 const adminPortalController = require('../controllers/adminPortalController');
+const sapServicesController = require('../controllers/sapServicesController');
 const { requireAdminAuth, loginRateLimiter } = require('../middleware/auth');
 
 const os = require('os');
@@ -78,6 +79,18 @@ router.get('/export', adminPortalController.exportDataToExcel);
 router.post('/ai/search', adminPortalController.aiSearch);
 router.get('/ai/at-risk', adminPortalController.getAtRiskReport);
 router.get('/audit-logs', adminPortalController.getAuditLogs);
+
+// SAP Student Services Management (Notices, Clearance Requests, Add/Drop, Scholarships)
+router.get('/notices', sapServicesController.getAdminNotices);
+router.post('/notices', sapServicesController.createAdminNotice);
+router.delete('/notices/:id', sapServicesController.deleteAdminNotice);
+router.get('/requests', sapServicesController.getAdminRequests);
+router.put('/requests/:id', sapServicesController.updateAdminRequestStatus);
+router.get('/course-requests', sapServicesController.getAdminCourseRequests);
+router.put('/course-requests/:id', sapServicesController.updateAdminCourseRequestStatus);
+router.get('/scholarships', sapServicesController.getAdminScholarships);
+router.post('/scholarships', sapServicesController.createAdminScholarship);
+router.delete('/scholarships/:id', sapServicesController.deleteAdminScholarship);
 
 
 module.exports = router;

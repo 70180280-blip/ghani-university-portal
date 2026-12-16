@@ -82,6 +82,30 @@ window.openView = function (viewName) {
       title.innerText = 'CGPA Goal Calculator & Simulator';
       loadWhatIfView(body);
       break;
+    case 'exam-schedule':
+      title.innerText = 'Examination Date Sheet';
+      loadExamScheduleView(body);
+      break;
+    case 'notices':
+      title.innerText = 'Official Notices & Announcements';
+      loadNoticesView(body);
+      break;
+    case 'requests':
+      title.innerText = 'Student Requests & Clearance Desk';
+      loadStudentRequestsView(body);
+      break;
+    case 'course-requests':
+      title.innerText = 'Course Add / Drop Request';
+      loadCourseRequestsView(body);
+      break;
+    case 'scholarships':
+      title.innerText = 'Scholarships & Financial Aid Status';
+      loadScholarshipsView(body);
+      break;
+    case 'change-password':
+      title.innerText = 'Change Portal Password';
+      loadChangePasswordView(body);
+      break;
     default:
       window.closeViewModal();
   }
@@ -2012,4 +2036,388 @@ function formatMarkdown(text) {
     .replace(/•\s+(.*)/g, '<li class="ml-4 list-disc">$1</li>')
     .replace(/\n\n/g, '<br/><br/>')
     .replace(/\n/g, '<br/>');
+}
+
+// ============================================================================
+// SAP MODULES: EXAM DATE SHEET, NOTICES, REQUESTS, ADD/DROP, SCHOLARSHIPS, PASSWORD
+// ============================================================================
+
+async function loadExamScheduleView(container) {
+  try {
+    const res = await fetch('/api/student/exam-schedule', { cache: 'no-store' });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error);
+
+    const exams = data.exams || [];
+    if (exams.length === 0) {
+      container.innerHTML = `
+        <div class="p-8 text-center text-slate-400 space-y-2">
+          <p class="text-sm font-semibold text-slate-200">No Exam Date Sheet Uploaded Yet</p>
+          <p class="text-xs">Exam dates and halls will appear here once uploaded by the Administration for ${escapeHtml(data.batch ? `Batch ${data.batch}` : 'your batch')}.</p>
+        </div>
+      `;
+      return;
+    }
+
+    const nowMs = (window.GU_LIVE_TIME ? window.GU_LIVE_TIME.getNow().getTime() : Date.now());
+    let rowsHtml = exams.map((ex) => {
+      let countdown = '—';
+      if (ex.exam_date) {
+        const dMs = Date.parse(ex.exam_date);
+        if (!Number.isNaN(dMs)) {
+          const diffDays = Math.ceil((dMs - nowMs) / (1000 * 60 * 60 * 24));
+          countdown = diffDays > 0
+            ? `<span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40 font-semibold">${diffDays}d left</span>`
+            : diffDays === 0
+              ? `<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold">Today</span>`
+              : `<span class="px-2 py-0.5 rounded bg-slate-700 text-slate-400">Completed</span>`;
+        }
+      }
+      const timeStr = [ex.start_time, ex.end_time].filter(Boolean).join(' – ') || 'TBA';
+      return `
+        <tr class="border-b border-slate-800 hover:bg-slate-800/40">
+          <td class="px-3 py-2.5 font-mono font-semibold text-[#C89028]">${escapeHtml(ex.course_code)}</td>
+          <td class="px-3 py-2.5 text-slate-200">${escapeHtml(ex.course_title)}</td>
+          <td class="px-3 py-2.5 font-mono text-slate-200 whitespace-nowrap">${escapeHtml(ex.exam_date || 'TBA')}</td>
+          <td class="px-3 py-2.5 text-slate-300 whitespace-nowrap">${escapeHtml(timeStr)}</td>
+          <td class="px-3 py-2.5 text-slate-300">${escapeHtml(ex.room)}</td>
+          <td class="px-3 py-2.5 font-mono text-slate-300">${escapeHtml(ex.seat_no)}</td>
+          <td class="px-3 py-2.5 whitespace-nowrap">${countdown}</td>
+        </tr>
+      `;
+    }).join('');
+
+    container.innerHTML = `
+      <div class="space-y-4">
+        <div class="flex flex-wrap justify-between items-center gap-2 text-xs text-slate-400">
+          <span>Program: <strong class="text-white">${escapeHtml(data.program_code)}</strong> | Semester: <strong class="text-white">${data.semester_number}</strong>${data.batch ? ` | Batch: <strong class="text-[#C89028]">${escapeHtml(data.batch)}</strong>` : ''}</span>
+          <span>Total Papers: <strong class="text-[#C89028]">${exams.length}</strong></span>
+        </div>
+        <div class="overflow-x-auto rounded-xl border border-slate-700 bg-slate-900/60">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr class="bg-slate-950 text-slate-300 border-b border-slate-700">
+                <th class="px-3 py-2.5">Course Code</th>
+                <th class="px-3 py-2.5">Course Title</th>
+                <th class="px-3 py-2.5">Exam Date</th>
+                <th class="px-3 py-2.5">Timing</th>
+                <th class="px-3 py-2.5">Hall / Room</th>
+                <th class="px-3 py-2.5">Seat</th>
+                <th class="px-3 py-2.5">Status</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  } catch (err) {
+    container.innerHTML = `<div class="p-6 text-red-400 text-xs">Failed to load exam date sheet: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function loadNoticesView(container) {
+  try {
+    const res = await fetch('/api/student/notices', { cache: 'no-store' });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error);
+
+    const notices = data.notices || [];
+    if (notices.length === 0) {
+      container.innerHTML = `
+        <div class="p-8 text-center text-slate-400 space-y-2">
+          <p class="text-sm font-semibold text-slate-200">No Notices Posted Yet</p>
+          <p class="text-xs">Official announcements and circulars posted by the University Administration will appear here.</p>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = `
+      <div class="space-y-3">
+        ${notices.map((n) => {
+          const cat = String(n.category || 'General');
+          const catCls = cat === 'Urgent' || cat === 'Exam'
+            ? 'bg-red-500/20 text-red-300 border-red-500/40'
+            : cat === 'Holiday'
+              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+              : 'bg-sky-500/20 text-sky-300 border-sky-500/40';
+          const dateStr = n.created_at ? new Date(n.created_at).toLocaleString() : '';
+          return `
+            <div class="p-4 rounded-xl bg-slate-800/50 border border-slate-700 space-y-2">
+              <div class="flex flex-wrap justify-between items-center gap-2">
+                <h4 class="text-sm font-bold text-white">${escapeHtml(n.title)}</h4>
+                <div class="flex items-center gap-2 text-[11px]">
+                  <span class="px-2 py-0.5 rounded border font-semibold ${catCls}">${escapeHtml(cat)}</span>
+                  ${n.target_batch ? `<span class="px-2 py-0.5 rounded bg-[#C89028]/20 text-[#C89028] border border-[#C89028]/40 font-semibold">Batch ${escapeHtml(n.target_batch)}</span>` : '<span class="px-2 py-0.5 rounded bg-slate-700 text-slate-300">All Batches</span>'}
+                </div>
+              </div>
+              <p class="text-xs text-slate-300 leading-relaxed whitespace-pre-line">${escapeHtml(n.body)}</p>
+              <p class="text-[11px] text-slate-500">Posted by ${escapeHtml(n.posted_by || 'Admin')} ${dateStr ? `• ${escapeHtml(dateStr)}` : ''}</p>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  } catch (err) {
+    container.innerHTML = `<div class="p-6 text-red-400 text-xs">Failed to load notices: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function loadStudentRequestsView(container) {
+  try {
+    const res = await fetch('/api/student/requests', { cache: 'no-store' });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error);
+
+    const requests = data.requests || [];
+    container.innerHTML = `
+      <div class="space-y-6">
+        <form onsubmit="event.preventDefault(); window.submitSapStudentRequest();" class="p-4 rounded-xl bg-slate-800/50 border border-slate-700 space-y-3">
+          <h4 class="text-sm font-bold text-white">Submit New Application / Clearance Request</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-slate-300 mb-1">Request Type</label>
+              <select id="sap-req-type" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
+                <option value="Bonafide Certificate">Bonafide Certificate</option>
+                <option value="Character Certificate">Character Certificate</option>
+                <option value="Official Transcript">Official Transcript</option>
+                <option value="Degree Clearance">Degree Clearance</option>
+                <option value="Leave Application">Leave Application</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-300 mb-1">Subject</label>
+              <input id="sap-req-subject" type="text" required placeholder="e.g. Need Bonafide for Scholarship" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">Details / Reason</label>
+            <textarea id="sap-req-details" rows="2" placeholder="Write brief details for Registrar Office..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"></textarea>
+          </div>
+          <button type="submit" class="px-4 py-2 bg-[#C89028] hover:bg-[#B88010] text-[#003050] font-bold rounded-lg text-xs">Submit Request</button>
+          <span id="sap-req-msg" class="text-xs ml-2"></span>
+        </form>
+
+        <div class="space-y-2">
+          <h4 class="text-sm font-bold text-slate-200">My Submitted Requests (${requests.length})</h4>
+          ${requests.length === 0 ? '<p class="text-xs text-slate-400">No requests submitted yet.</p>' : requests.map(r => {
+            const st = String(r.status || 'Pending');
+            const stCls = st === 'Approved' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : st === 'Rejected' ? 'bg-red-500/20 text-red-300 border-red-500/40' : 'bg-amber-500/20 text-amber-300 border-amber-500/40';
+            return `
+              <div class="p-3.5 rounded-xl bg-slate-800/40 border border-slate-700 flex flex-wrap justify-between items-start gap-2 text-xs">
+                <div class="space-y-1">
+                  <div class="flex items-center gap-2">
+                    <span class="font-bold text-[#C89028]">${escapeHtml(r.request_type)}</span>
+                    <span class="text-white font-semibold">— ${escapeHtml(r.subject)}</span>
+                  </div>
+                  ${r.details ? `<p class="text-slate-400">${escapeHtml(r.details)}</p>` : ''}
+                  ${r.admin_remarks ? `<p class="text-sky-300">Admin Remarks: ${escapeHtml(r.admin_remarks)}</p>` : ''}
+                </div>
+                <span class="px-2.5 py-0.5 rounded border font-bold ${stCls}">${escapeHtml(st)}</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+
+    window.submitSapStudentRequest = async function () {
+      const msg = document.getElementById('sap-req-msg');
+      const request_type = document.getElementById('sap-req-type')?.value;
+      const subject = document.getElementById('sap-req-subject')?.value;
+      const details = document.getElementById('sap-req-details')?.value;
+      try {
+        const r = await fetch('/api/student/requests', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ request_type, subject, details })
+        });
+        const d = await r.json();
+        if (!d.success) throw new Error(d.error);
+        loadStudentRequestsView(container);
+      } catch (e) {
+        if (msg) { msg.textContent = e.message; msg.className = 'text-xs text-red-400 ml-2'; }
+      }
+    };
+  } catch (err) {
+    container.innerHTML = `<div class="p-6 text-red-400 text-xs">Failed to load requests: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function loadCourseRequestsView(container) {
+  try {
+    const res = await fetch('/api/student/course-requests', { cache: 'no-store' });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error);
+
+    const requests = data.requests || [];
+    const catalog = data.catalog || [];
+
+    container.innerHTML = `
+      <div class="space-y-6">
+        <form onsubmit="event.preventDefault(); window.submitCourseAddDrop();" class="p-4 rounded-xl bg-slate-800/50 border border-slate-700 space-y-3">
+          <h4 class="text-sm font-bold text-white">Request Course Add / Drop</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs text-slate-300 mb-1">Action</label>
+              <select id="sap-cr-action" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
+                <option value="Add">Add Course</option>
+                <option value="Drop">Drop Course</option>
+              </select>
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs text-slate-300 mb-1">Select Course</label>
+              <select id="sap-cr-course" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
+                ${catalog.map(c => `<option value="${escapeHtml(c.code)}" data-title="${escapeHtml(c.title)}">${escapeHtml(c.code)} — ${escapeHtml(c.title)} (${c.credit_hours} CH)</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">Reason</label>
+            <input id="sap-cr-reason" type="text" placeholder="e.g. Prerequisite cleared / Timetable clash" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+          </div>
+          <button type="submit" class="px-4 py-2 bg-[#C89028] hover:bg-[#B88010] text-[#003050] font-bold rounded-lg text-xs">Submit Add/Drop Request</button>
+          <span id="sap-cr-msg" class="text-xs ml-2"></span>
+        </form>
+
+        <div class="space-y-2">
+          <h4 class="text-sm font-bold text-slate-200">My Course Add/Drop History (${requests.length})</h4>
+          ${requests.length === 0 ? '<p class="text-xs text-slate-400">No add/drop requests submitted yet.</p>' : requests.map(r => {
+            const st = String(r.status || 'Pending');
+            const stCls = st === 'Approved' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : st === 'Rejected' ? 'bg-red-500/20 text-red-300 border-red-500/40' : 'bg-amber-500/20 text-amber-300 border-amber-500/40';
+            return `
+              <div class="p-3.5 rounded-xl bg-slate-800/40 border border-slate-700 flex flex-wrap justify-between items-center gap-2 text-xs">
+                <div>
+                  <span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold mr-2">${escapeHtml(r.action_type)}</span>
+                  <span class="font-mono font-bold text-[#C89028]">${escapeHtml(r.course_code)}</span>
+                  <span class="text-slate-200 ml-1">${escapeHtml(r.course_title)}</span>
+                  ${r.reason ? `<p class="text-slate-400 mt-1">${escapeHtml(r.reason)}</p>` : ''}
+                  ${r.admin_remarks ? `<p class="text-sky-300 mt-1">Remarks: ${escapeHtml(r.admin_remarks)}</p>` : ''}
+                </div>
+                <span class="px-2.5 py-0.5 rounded border font-bold ${stCls}">${escapeHtml(st)}</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+
+    window.submitCourseAddDrop = async function () {
+      const msg = document.getElementById('sap-cr-msg');
+      const sel = document.getElementById('sap-cr-course');
+      const course_code = sel?.value;
+      const course_title = sel?.options[sel.selectedIndex]?.getAttribute('data-title') || '';
+      const action_type = document.getElementById('sap-cr-action')?.value;
+      const reason = document.getElementById('sap-cr-reason')?.value;
+      try {
+        const r = await fetch('/api/student/course-requests', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ course_code, course_title, action_type, reason })
+        });
+        const d = await r.json();
+        if (!d.success) throw new Error(d.error);
+        loadCourseRequestsView(container);
+      } catch (e) {
+        if (msg) { msg.textContent = e.message; msg.className = 'text-xs text-red-400 ml-2'; }
+      }
+    };
+  } catch (err) {
+    container.innerHTML = `<div class="p-6 text-red-400 text-xs">Failed to load course requests: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function loadScholarshipsView(container) {
+  try {
+    const res = await fetch('/api/student/scholarships', { cache: 'no-store' });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error);
+
+    const list = data.scholarships || [];
+    if (list.length === 0) {
+      container.innerHTML = `
+        <div class="p-8 text-center text-slate-400 space-y-2">
+          <p class="text-sm font-semibold text-slate-200">No Scholarships Assigned</p>
+          <p class="text-xs">Any Merit, Need-Based, or Fee Concession awarded by the University Administration will appear here.</p>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = `
+      <div class="space-y-3">
+        ${list.map(s => `
+          <div class="p-4 rounded-xl bg-slate-800/50 border border-[#C89028]/40 flex flex-wrap justify-between items-center gap-3">
+            <div class="space-y-1">
+              <h4 class="text-sm font-bold text-white">${escapeHtml(s.scholarship_name)}</h4>
+              <p class="text-xs text-slate-300">Category: <strong class="text-[#C89028]">${escapeHtml(s.category)}</strong> | Session: ${escapeHtml(s.academic_session || 'Current')}</p>
+              ${s.remarks ? `<p class="text-xs text-slate-400">${escapeHtml(s.remarks)}</p>` : ''}
+            </div>
+            <div class="text-right">
+              <p class="text-lg font-black text-emerald-400">${Number(s.concession_percent || 0).toFixed(0)}% Concession</p>
+              ${Number(s.amount_pkr || 0) > 0 ? `<p class="text-xs text-slate-300">PKR ${Number(s.amount_pkr).toLocaleString()}</p>` : ''}
+              <span class="inline-block mt-1 px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">${escapeHtml(s.status || 'Active')}</span>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  } catch (err) {
+    container.innerHTML = `<div class="p-6 text-red-400 text-xs">Failed to load scholarships: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+function loadChangePasswordView(container) {
+  container.innerHTML = `
+    <form onsubmit="event.preventDefault(); window.submitChangeStudentPassword();" class="max-w-md mx-auto p-5 rounded-xl bg-slate-800/50 border border-slate-700 space-y-4">
+      <div>
+        <h4 class="text-sm font-bold text-white">Update Your Portal Password</h4>
+        <p class="text-xs text-slate-400 mt-0.5">Minimum 6 characters required.</p>
+      </div>
+      <div>
+        <label class="block text-xs text-slate-300 mb-1">Current Password</label>
+        <input id="sap-pw-curr" type="password" required placeholder="Enter current password" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+      </div>
+      <div>
+        <label class="block text-xs text-slate-300 mb-1">New Password</label>
+        <input id="sap-pw-new" type="password" required minlength="6" placeholder="Minimum 6 characters" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+      </div>
+      <div>
+        <label class="block text-xs text-slate-300 mb-1">Confirm New Password</label>
+        <input id="sap-pw-confirm" type="password" required minlength="6" placeholder="Re-enter new password" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+      </div>
+      <div class="flex items-center gap-3">
+        <button type="submit" class="px-5 py-2 bg-[#C89028] hover:bg-[#B88010] text-[#003050] font-bold rounded-lg text-xs">Update Password</button>
+        <span id="sap-pw-msg" class="text-xs"></span>
+      </div>
+    </form>
+  `;
+
+  window.submitChangeStudentPassword = async function () {
+    const msg = document.getElementById('sap-pw-msg');
+    const currentPassword = document.getElementById('sap-pw-curr')?.value || '';
+    const newPassword = document.getElementById('sap-pw-new')?.value || '';
+    const confirmPassword = document.getElementById('sap-pw-confirm')?.value || '';
+    if (newPassword !== confirmPassword) {
+      if (msg) { msg.textContent = 'New passwords do not match.'; msg.className = 'text-xs text-red-400'; }
+      return;
+    }
+    try {
+      const r = await fetch('/api/student/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword, newPassword })
+      });
+      const d = await r.json();
+      if (!d.success) throw new Error(d.error);
+      if (msg) { msg.textContent = 'Password updated successfully!'; msg.className = 'text-xs text-emerald-400 font-semibold'; }
+      document.getElementById('sap-pw-curr').value = '';
+      document.getElementById('sap-pw-new').value = '';
+      document.getElementById('sap-pw-confirm').value = '';
+    } catch (e) {
+      if (msg) { msg.textContent = e.message; msg.className = 'text-xs text-red-400'; }
+    }
+  };
 }
