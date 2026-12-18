@@ -8,6 +8,7 @@ const studentAuthController = require('../controllers/studentAuthController');
 const studentPortalController = require('../controllers/studentPortalController');
 const studentAiController = require('../controllers/studentAiController');
 const supportMessagesController = require('../controllers/supportMessagesController');
+const announcementsController = require('../controllers/announcementsController');
 const { requireStudentAuth, loginRateLimiter, aiRateLimiter } = require('../middleware/auth');
 
 // Public auth endpoints
@@ -37,6 +38,9 @@ router.get('/academic-calendar', studentPortalController.getAcademicCalendar);
 router.get('/messages', supportMessagesController.getStudentMessages);
 router.get('/messages/unread', supportMessagesController.getStudentUnreadCount);
 router.post('/messages', supportMessagesController.sendStudentMessage);
+
+// Official University Announcements
+router.get('/announcements', announcementsController.getStudentAnnouncements);
 
 // Protected AI endpoints (with rate limiting)
 router.post('/ai/chat', aiRateLimiter, studentAiController.chat);

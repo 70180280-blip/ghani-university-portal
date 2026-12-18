@@ -86,6 +86,10 @@ window.openView = function (viewName) {
       title.innerText = 'Message Admin • Student Support Box';
       loadSupportMessagesView(body);
       break;
+    case 'announcements':
+      title.innerText = 'Official University Announcements';
+      loadAnnouncementsView(body);
+      break;
     default:
       window.closeViewModal();
   }
@@ -2039,9 +2043,88 @@ async function refreshStudentUnreadBadge() {
 }
 
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => setTimeout(refreshStudentUnreadBadge, 1200));
+  document.addEventListener('DOMContentLoaded', () => {
+    setTimeout(refreshStudentUnreadBadge, 1200);
+    setTimeout(refreshStudentAnnouncementsBadge, 1300);
+  });
 } else {
   setTimeout(refreshStudentUnreadBadge, 1200);
+  setTimeout(refreshStudentAnnouncementsBadge, 1300);
+}
+
+async function refreshStudentAnnouncementsBadge() {
+  try {
+    const res = await fetch('/api/student/announcements', { cache: 'no-store' });
+    const data = await res.json();
+    const badge = document.getElementById('tile-announcements-badge');
+    const sub = document.getElementById('tile-announcements-sub');
+    if (data && data.success) {
+      const list = data.announcements || [];
+      if (badge) {
+        if (list.length > 0) {
+          badge.textContent = String(list.length);
+          badge.classList.remove('hidden');
+        } else {
+          badge.classList.add('hidden');
+        }
+      }
+      if (sub && list.length > 0) {
+        sub.textContent = `Latest: ${list[0].title}`;
+      }
+    }
+  } catch (_) {}
+}
+
+async function loadAnnouncementsView(container) {
+  try {
+    const res = await fetch('/api/student/announcements', { cache: 'no-store' });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'Failed to load announcements');
+
+    const list = data.announcements || [];
+    if (list.length === 0) {
+      container.innerHTML = `
+        <div class="p-8 text-center text-slate-400 space-y-2">
+          <p class="text-sm font-semibold text-slate-200">No Announcements Published Yet</p>
+          <p class="text-xs">Official broadcasts posted by the University Administration for all students or your batch will appear here.</p>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = `
+      <div class="space-y-3">
+        <div class="flex items-center justify-between text-xs text-slate-400">
+          <span>Showing official broadcasts for ${data.batch ? `<strong class="text-[#C89028]">Batch ${escapeHtml(data.batch)}</strong> &amp; ` : ''}All Enrolled Students</span>
+          <button type="button" onclick="openView('announcements')" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 font-semibold">Refresh</button>
+        </div>
+        ${list.map(a => {
+          const cat = String(a.category || 'General');
+          const catCls = cat === 'Urgent' || cat === 'Exam'
+            ? 'bg-red-500/20 text-red-300 border-red-500/40'
+            : cat === 'Holiday'
+              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+              : 'bg-sky-500/20 text-sky-300 border-sky-500/40';
+          const dateStr = a.created_at ? new Date(a.created_at).toLocaleString() : '';
+          return `
+            <div class="p-4 rounded-xl bg-slate-800/50 border border-slate-700 space-y-2">
+              <div class="flex flex-wrap justify-between items-center gap-2">
+                <h4 class="text-sm font-bold text-white">${escapeHtml(a.title)}</h4>
+                <div class="flex items-center gap-2 text-[11px]">
+                  <span class="px-2 py-0.5 rounded border font-semibold ${catCls}">${escapeHtml(cat)}</span>
+                  ${a.target_batch ? `<span class="px-2 py-0.5 rounded bg-[#C89028]/20 text-[#E8C068] border border-[#C89028]/40 font-semibold">Batch ${escapeHtml(a.target_batch)}</span>` : '<span class="px-2 py-0.5 rounded bg-slate-700 text-slate-200 font-semibold">All Students</span>'}
+                </div>
+              </div>
+              <p class="text-xs text-slate-200 leading-relaxed whitespace-pre-wrap">${escapeHtml(a.message)}</p>
+              <p class="text-[11px] text-slate-500">Announced by ${escapeHtml(a.posted_by || 'Administration')}${dateStr ? ` • ${escapeHtml(dateStr)}` : ''}</p>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  } catch (err) {
+    container.innerHTML = `<div class="p-6 text-red-400 text-xs">Failed to load announcements: ${escapeHtml(err.message)}</div>`;
+  }
 }
 
 async function loadSupportMessagesView(container) {

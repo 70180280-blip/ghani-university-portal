@@ -70,7 +70,7 @@ window.switchAdminTab = function(tabName) {
     showAdminLogin();
     return;
   }
-  const tabs = ['upload', 'overview', 'search', 'atrisk', 'students', 'courses', 'audit', 'messages', 'cleanup'];
+  const tabs = ['upload', 'overview', 'search', 'atrisk', 'students', 'courses', 'audit', 'messages', 'announcements', 'cleanup'];
   tabs.forEach(t => {
     const el = document.getElementById(`tab-content-${t}`);
     const btn = document.getElementById(`tab-btn-${t}`);
@@ -105,6 +105,9 @@ window.switchAdminTab = function(tabName) {
     }
     if (tabName === 'messages') {
       if (typeof window.loadAdminMessagesTab === 'function') window.loadAdminMessagesTab();
+    }
+    if (tabName === 'announcements') {
+      if (typeof window.loadAdminAnnouncementsTab === 'function') window.loadAdminAnnouncementsTab();
     }
     if (tabName === 'students') {
       if (typeof window.loadStudentManager === 'function') window.loadStudentManager();
@@ -2305,4 +2308,131 @@ window.sendAdminSupportReply = async function (studentId) {
   } finally {
     if (btn) btn.disabled = false;
   }
+};
+
+// ============================================================================
+// ADMIN OFFICIAL ANNOUNCEMENTS BROADCAST BOX
+// ============================================================================
+
+window.loadAdminAnnouncementsTab = async function () {
+  const container = document.getElementById('admin-announcements-container');
+  if (!container) return;
+
+  try {
+    const res = await fetch('/api/admin/announcements', { cache: 'no-store' });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'Failed to load announcements');
+
+    const list = data.announcements || [];
+    const maxYr = ((window.GU_LIVE_TIME && window.GU_LIVE_TIME.getYear()) || new Date().getFullYear()) + 1;
+    const batchOpts = ['<option value="">All Enrolled Students (All Batches)</option>'];
+    for (let y = 2022; y <= Math.max(maxYr, 2027); y++) {
+      batchOpts.push(`<option value="${y}">Batch ${y} Students Only</option>`);
+    }
+
+    container.innerHTML = `
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
+          <div>
+            <h3 class="text-sm font-bold text-white">📢 Broadcast Official Announcement</h3>
+            <p class="text-xs text-slate-400 mt-0.5">Publish an announcement to all enrolled students at once, or target a specific batch.</p>
+          </div>
+          <form onsubmit="event.preventDefault(); window.publishAdminAnnouncement();" class="space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Target Audience</label>
+                <select id="adm-ann-batch" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#C89028]">
+                  ${batchOpts.join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Category</label>
+                <select id="adm-ann-cat" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#C89028]">
+                  <option value="General">General</option>
+                  <option value="Exam">Examination</option>
+                  <option value="Holiday">Holiday / Schedule</option>
+                  <option value="Urgent">Urgent</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Announcement Title</label>
+              <input id="adm-ann-title" type="text" required placeholder="e.g. Final Examination Schedule Released" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#C89028]" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Announcement Details</label>
+              <textarea id="adm-ann-msg" rows="4" required placeholder="Write the official announcement message for students..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#C89028]"></textarea>
+            </div>
+            <div class="flex items-center justify-between gap-3">
+              <span id="adm-ann-status" class="text-xs"></span>
+              <button type="submit" id="adm-ann-submit-btn" class="px-5 py-2 bg-[#C89028] hover:bg-[#B88010] text-[#003050] font-bold rounded-xl text-xs shadow transition">Publish Announcement</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-white">Published Announcements (${list.length})</h3>
+            <button type="button" onclick="window.loadAdminAnnouncementsTab()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 text-[11px] font-semibold border border-slate-700">Refresh</button>
+          </div>
+          <div class="space-y-3 max-h-[420px] overflow-y-auto">
+            ${list.length === 0 ? '<p class="text-xs text-slate-400">No announcements have been published yet.</p>' : list.map(a => {
+              const dateStr = a.created_at ? new Date(a.created_at).toLocaleString() : '';
+              return `
+                <div class="p-3.5 rounded-xl bg-slate-800/50 border border-slate-700 space-y-1.5 text-xs">
+                  <div class="flex items-start justify-between gap-2">
+                    <div>
+                      <span class="font-bold text-white">${escapeHtml(a.title)}</span>
+                      <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                        <span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 text-[10px] font-semibold">${escapeHtml(a.category || 'General')}</span>
+                        <span class="px-2 py-0.5 rounded bg-[#C89028]/20 text-[#E8C068] text-[10px] font-semibold">${a.target_batch ? `Batch ${escapeHtml(a.target_batch)}` : 'All Students'}</span>
+                      </div>
+                    </div>
+                    <button type="button" onclick="window.deleteAdminAnnouncement(${a.id})" class="px-2.5 py-1 rounded bg-red-500/20 hover:bg-red-500/30 text-red-400 text-[11px] font-semibold">Delete</button>
+                  </div>
+                  <p class="text-slate-300 whitespace-pre-wrap leading-relaxed">${escapeHtml(a.message)}</p>
+                  ${dateStr ? `<p class="text-[10px] text-slate-500">${escapeHtml(dateStr)}</p>` : ''}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+  } catch (err) {
+    container.innerHTML = `<div class="p-6 text-red-400 text-xs">Failed to load announcements: ${escapeHtml(err.message)}</div>`;
+  }
+};
+
+window.publishAdminAnnouncement = async function () {
+  const title = document.getElementById('adm-ann-title')?.value;
+  const message = document.getElementById('adm-ann-msg')?.value;
+  const category = document.getElementById('adm-ann-cat')?.value;
+  const target_batch = document.getElementById('adm-ann-batch')?.value;
+  const status = document.getElementById('adm-ann-status');
+  const btn = document.getElementById('adm-ann-submit-btn');
+
+  if (btn) btn.disabled = true;
+  try {
+    const r = await fetch('/api/admin/announcements', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, message, category, target_batch })
+    });
+    const d = await r.json();
+    if (!d.success) throw new Error(d.error || 'Failed to publish');
+    window.loadAdminAnnouncementsTab();
+  } catch (e) {
+    if (status) {
+      status.textContent = e.message;
+      status.className = 'text-xs text-red-400';
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+};
+
+window.deleteAdminAnnouncement = async function (id) {
+  await fetch(`/api/admin/announcements/${id}`, { method: 'DELETE' });
+  window.loadAdminAnnouncementsTab();
 };

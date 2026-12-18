@@ -302,3 +302,15 @@ CREATE TABLE IF NOT EXISTS support_messages (
 );
 CREATE INDEX IF NOT EXISTS idx_sm_student ON support_messages (student_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_sm_admin_unread ON support_messages (is_read_by_admin);
+
+CREATE TABLE IF NOT EXISTS announcements (
+  id SERIAL PRIMARY KEY,
+  title VARCHAR(255) NOT NULL,
+  message TEXT NOT NULL,
+  category VARCHAR(32) NOT NULL DEFAULT 'General',
+  target_batch VARCHAR(32) NULL,
+  posted_by VARCHAR(64) NOT NULL DEFAULT 'admin',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_ann_batch ON announcements (target_batch);
+CREATE INDEX IF NOT EXISTS idx_ann_created ON announcements (created_at);

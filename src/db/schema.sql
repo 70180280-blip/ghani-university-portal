@@ -284,4 +284,16 @@ CREATE TABLE IF NOT EXISTS support_messages (
   INDEX idx_sm_admin_unread (is_read_by_admin)
 );
 
+CREATE TABLE IF NOT EXISTS announcements (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(255) NOT NULL,
+  message TEXT NOT NULL,
+  category VARCHAR(32) NOT NULL DEFAULT 'General',
+  target_batch VARCHAR(32) NULL,
+  posted_by VARCHAR(64) NOT NULL DEFAULT 'admin',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_ann_batch (target_batch),
+  INDEX idx_ann_created (created_at)
+);
+
 

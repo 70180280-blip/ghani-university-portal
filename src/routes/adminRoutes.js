@@ -11,6 +11,7 @@ const fs = require('fs');
 const adminAuthController = require('../controllers/adminAuthController');
 const adminPortalController = require('../controllers/adminPortalController');
 const supportMessagesController = require('../controllers/supportMessagesController');
+const announcementsController = require('../controllers/announcementsController');
 const { requireAdminAuth, loginRateLimiter } = require('../middleware/auth');
 
 const os = require('os');
@@ -83,6 +84,11 @@ router.get('/audit-logs', adminPortalController.getAuditLogs);
 // Admin <-> Student Support Message Box
 router.get('/messages', supportMessagesController.getAdminMessages);
 router.post('/messages/reply', supportMessagesController.replyAdminMessage);
+
+// Official University Announcements
+router.get('/announcements', announcementsController.getAdminAnnouncements);
+router.post('/announcements', announcementsController.createAdminAnnouncement);
+router.delete('/announcements/:id', announcementsController.deleteAdminAnnouncement);
 
 
 module.exports = router;
