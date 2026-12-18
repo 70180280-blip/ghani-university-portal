@@ -6,10 +6,15 @@ const db = require('../db/pool');
 const { extractBatchKey } = require('../utils/batch');
 
 async function getSessionStudent(req) {
-  const sid = req.session && req.session.studentId;
+  const sid =
+    (req.session && req.session.student && req.session.student.id) ||
+    (req.user && req.user.id) ||
+    (req.session && req.session.studentId);
   if (!sid) return null;
   const [rows] = await db.query('SELECT id, reg_no, name, batch FROM students WHERE id = ?', [sid]);
-  return rows && rows[0] ? rows[0] : null;
+  if (rows && rows[0]) return rows[0];
+  if (req.session && req.session.student) return req.session.student;
+  return null;
 }
 
 // Student: fetch full conversation & mark admin replies as read
