@@ -17,9 +17,33 @@ async function getSessionStudent(req) {
   return null;
 }
 
+let tableEnsured = false;
+
+async function ensureSupportMessagesTable() {
+  if (tableEnsured) return;
+  try {
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS support_messages (
+        id SERIAL PRIMARY KEY,
+        student_id INT NOT NULL,
+        reg_no VARCHAR(32) NOT NULL,
+        student_name VARCHAR(128) NOT NULL,
+        batch VARCHAR(32) NULL,
+        sender_role VARCHAR(16) NOT NULL DEFAULT 'student',
+        message TEXT NOT NULL,
+        is_read_by_admin INT NOT NULL DEFAULT 0,
+        is_read_by_student INT NOT NULL DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+  } catch (_) {}
+  tableEnsured = true;
+}
+
 // Student: fetch full conversation & mark admin replies as read
 async function getStudentMessages(req, res) {
   try {
+    await ensureSupportMessagesTable();
     const student = await getSessionStudent(req);
     if (!student) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
@@ -28,10 +52,17 @@ async function getStudentMessages(req, res) {
       [student.id]
     );
 
-    await db.query(
-      "UPDATE support_messages SET is_read_by_student = 1 WHERE student_id = ? AND sender_role = 'admin' AND is_read_by_student = 0",
-      [student.id]
+    const hasUnread = (rows || []).some(
+      (r) => r.sender_role === 'admin' && Number(r.is_read_by_student) === 0
     );
+    if (hasUnread) {
+      try {
+        await db.query(
+          "UPDATE support_messages SET is_read_by_student = 1 WHERE student_id = ? AND sender_role = 'admin' AND is_read_by_student = 0",
+          [student.id]
+        );
+      } catch (_) {}
+    }
 
     return res.json({
       success: true,
@@ -39,7 +70,7 @@ async function getStudentMessages(req, res) {
     });
   } catch (err) {
     console.error('[SupportMessages] Student get error:', err);
-    return res.status(500).json({ success: false, error: 'Failed to load messages.' });
+    return res.status(500).json({ success: false, error: err.message || 'Failed to load messages.' });
   }
 }
 
