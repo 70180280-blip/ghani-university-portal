@@ -11,7 +11,7 @@ async function getSessionStudent(req) {
     (req.user && req.user.id) ||
     (req.session && req.session.studentId);
   if (!sid) return null;
-  const [rows] = await db.query('SELECT id, reg_no, name, batch FROM students WHERE id = ?', [sid]);
+  const [rows] = await db.query('SELECT id, registration_no, name, batch FROM students WHERE id = ?', [sid]);
   if (rows && rows[0]) return rows[0];
   if (req.session && req.session.student) return req.session.student;
   return null;
@@ -102,12 +102,13 @@ async function sendStudentMessage(req, res) {
       return res.status(400).json({ success: false, error: 'Please write a message first.' });
     }
 
+    await ensureSupportMessagesTable();
     const [result] = await db.query(
       `INSERT INTO support_messages (student_id, reg_no, student_name, batch, sender_role, message, is_read_by_admin, is_read_by_student)
        VALUES (?, ?, ?, ?, 'student', ?, 0, 1)`,
       [
         student.id,
-        student.reg_no,
+        student.registration_no || student.reg_no || '',
         student.name,
         extractBatchKey(student.batch) || null,
         msgText.slice(0, 2000)
@@ -193,7 +194,8 @@ async function replyAdminMessage(req, res) {
       return res.status(400).json({ success: false, error: 'Student ID and reply message are required.' });
     }
 
-    const [stuRows] = await db.query('SELECT id, reg_no, name, batch FROM students WHERE id = ?', [studentId]);
+    await ensureSupportMessagesTable();
+    const [stuRows] = await db.query('SELECT id, registration_no, name, batch FROM students WHERE id = ?', [studentId]);
     if (!stuRows || stuRows.length === 0) {
       return res.status(404).json({ success: false, error: 'Student not found.' });
     }
@@ -209,7 +211,7 @@ async function replyAdminMessage(req, res) {
        VALUES (?, ?, ?, ?, 'admin', ?, 1, 0)`,
       [
         stu.id,
-        stu.reg_no,
+        stu.registration_no || stu.reg_no || '',
         stu.name,
         extractBatchKey(stu.batch) || null,
         msgText.slice(0, 2000)
