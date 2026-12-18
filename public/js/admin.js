@@ -70,7 +70,7 @@ window.switchAdminTab = function(tabName) {
     showAdminLogin();
     return;
   }
-  const tabs = ['upload', 'overview', 'search', 'atrisk', 'students', 'courses', 'audit', 'cleanup'];
+  const tabs = ['upload', 'overview', 'search', 'atrisk', 'students', 'courses', 'audit', 'messages', 'cleanup'];
   tabs.forEach(t => {
     const el = document.getElementById(`tab-content-${t}`);
     const btn = document.getElementById(`tab-btn-${t}`);
@@ -102,6 +102,9 @@ window.switchAdminTab = function(tabName) {
     }
     if (tabName === 'atrisk') {
       if (typeof window.loadAtRiskReport === 'function') window.loadAtRiskReport();
+    }
+    if (tabName === 'messages') {
+      if (typeof window.loadAdminMessagesTab === 'function') window.loadAdminMessagesTab();
     }
     if (tabName === 'students') {
       if (typeof window.loadStudentManager === 'function') window.loadStudentManager();
@@ -2136,3 +2139,170 @@ function formatMarkdown(text) {
     .replace(/\n\n/g, '<br/><br/>')
     .replace(/\n/g, '<br/>');
 }
+
+// ============================================================================
+// ADMIN <-> STUDENT SUPPORT MESSAGE BOX
+// ============================================================================
+
+let activeAdminMsgStudentId = null;
+
+async function refreshAdminUnreadBadge() {
+  try {
+    const res = await fetch('/api/admin/messages', { cache: 'no-store' });
+    const data = await res.json();
+    const badge = document.getElementById('admin-msg-unread-badge');
+    if (badge && data && data.success) {
+      if (Number(data.totalUnread) > 0) {
+        badge.textContent = String(data.totalUnread);
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+  } catch (_) {}
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', () => setTimeout(refreshAdminUnreadBadge, 1500));
+} else {
+  setTimeout(refreshAdminUnreadBadge, 1500);
+}
+
+window.loadAdminMessagesTab = async function (selectedStudentId = null) {
+  const container = document.getElementById('admin-messages-container');
+  if (!container) return;
+
+  if (selectedStudentId !== null) {
+    activeAdminMsgStudentId = selectedStudentId;
+  }
+
+  try {
+    const url = activeAdminMsgStudentId
+      ? `/api/admin/messages?studentId=${encodeURIComponent(activeAdminMsgStudentId)}`
+      : '/api/admin/messages';
+    const res = await fetch(url, { cache: 'no-store' });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'Failed to load messages');
+
+    const badge = document.getElementById('admin-msg-unread-badge');
+    if (badge) {
+      if (Number(data.totalUnread) > 0) {
+        badge.textContent = String(data.totalUnread);
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    const threads = data.threads || [];
+    if (threads.length === 0) {
+      container.innerHTML = `
+        <div class="p-8 rounded-2xl bg-slate-900 border border-slate-800 text-center space-y-2">
+          <h3 class="text-sm font-bold text-white">💬 Student Support Messages</h3>
+          <p class="text-xs text-slate-400">Abhi tak kisi student ne message nahi bheja. Jab koi student portal se message bhejega to woh yahan show hoga aur aap yahin se reply kar sakenge.</p>
+        </div>
+      `;
+      return;
+    }
+
+    if (!activeAdminMsgStudentId || !threads.some(t => t.student_id === activeAdminMsgStudentId)) {
+      activeAdminMsgStudentId = threads[0].student_id;
+    }
+    const activeThread = threads.find(t => t.student_id === activeAdminMsgStudentId) || threads[0];
+
+    container.innerHTML = `
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <!-- Left: Student Threads List -->
+        <div class="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-white">Students (${threads.length})</h3>
+            <button type="button" onclick="window.loadAdminMessagesTab(${activeThread.student_id})" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 text-[11px] font-semibold border border-slate-700">Refresh</button>
+          </div>
+          <div class="space-y-2 max-h-[420px] overflow-y-auto">
+            ${threads.map(t => {
+              const isAct = t.student_id === activeThread.student_id;
+              return `
+                <button type="button" onclick="window.loadAdminMessagesTab(${t.student_id})" class="w-full text-left p-3 rounded-xl border transition ${isAct ? 'bg-[#0B4A78]/50 border-[#C89028]' : 'bg-slate-800/40 border-slate-800 hover:border-slate-700'}">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-bold text-xs text-white truncate">${escapeHtml(t.student_name)}</span>
+                    ${t.unread_count > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-red-500 text-white">${t.unread_count}</span>` : ''}
+                  </div>
+                  <p class="text-[11px] font-mono text-[#C89028]">Reg: ${escapeHtml(t.reg_no)}${t.batch ? ` • Batch ${escapeHtml(t.batch)}` : ''}</p>
+                  <p class="text-[11px] text-slate-400 truncate mt-1">${escapeHtml(t.last_message || '')}</p>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <!-- Right: Active Conversation & Reply Box -->
+        <div class="lg:col-span-2 p-5 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div>
+              <h3 class="text-sm font-bold text-white">${escapeHtml(activeThread.student_name)}</h3>
+              <p class="text-xs text-slate-400 font-mono">Reg No: <strong class="text-[#C89028]">${escapeHtml(activeThread.reg_no)}</strong>${activeThread.batch ? ` • Batch ${escapeHtml(activeThread.batch)}` : ''}</p>
+            </div>
+          </div>
+
+          <div id="admin-msg-thread" class="h-72 overflow-y-auto p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
+            ${(activeThread.messages || []).map(m => {
+              const isAdmin = m.sender_role === 'admin';
+              const timeStr = m.created_at ? new Date(m.created_at).toLocaleString() : '';
+              return `
+                <div class="flex ${isAdmin ? 'justify-end' : 'justify-start'}">
+                  <div class="max-w-[82%] rounded-2xl px-4 py-2.5 text-xs shadow ${isAdmin ? 'bg-[#C89028]/20 text-white border border-[#C89028]/60 rounded-br-sm' : 'bg-slate-800 text-slate-100 border border-slate-700 rounded-bl-sm'}">
+                    <div class="flex items-center justify-between gap-3 mb-1">
+                      <span class="font-bold text-[10px] uppercase tracking-wider ${isAdmin ? 'text-[#E8C068]' : 'text-sky-300'}">${isAdmin ? 'Admin Reply' : escapeHtml(activeThread.student_name)}</span>
+                      ${timeStr ? `<span class="text-[10px] text-slate-400">${escapeHtml(timeStr)}</span>` : ''}
+                    </div>
+                    <p class="leading-relaxed whitespace-pre-wrap">${escapeHtml(m.message)}</p>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <form onsubmit="event.preventDefault(); window.sendAdminSupportReply(${activeThread.student_id});" class="space-y-3">
+            <textarea id="admin-support-reply-input" rows="2" required placeholder="Student ko reply likhein..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#C89028]"></textarea>
+            <div class="flex items-center justify-between gap-3">
+              <span id="admin-support-reply-status" class="text-xs"></span>
+              <button type="submit" id="admin-support-reply-btn" class="px-5 py-2 bg-[#C89028] hover:bg-[#B88010] text-[#003050] font-bold rounded-xl text-xs shadow transition">Send Reply to Student</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    `;
+
+    const box = document.getElementById('admin-msg-thread');
+    if (box) box.scrollTop = box.scrollHeight;
+  } catch (err) {
+    container.innerHTML = `<div class="p-6 text-red-400 text-xs">Failed to load messages: ${escapeHtml(err.message)}</div>`;
+  }
+};
+
+window.sendAdminSupportReply = async function (studentId) {
+  const input = document.getElementById('admin-support-reply-input');
+  const status = document.getElementById('admin-support-reply-status');
+  const btn = document.getElementById('admin-support-reply-btn');
+  const message = (input && input.value || '').trim();
+  if (!message) return;
+
+  if (btn) btn.disabled = true;
+  try {
+    const r = await fetch('/api/admin/messages/reply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ student_id: studentId, message })
+    });
+    const d = await r.json();
+    if (!d.success) throw new Error(d.error || 'Failed to send reply');
+    window.loadAdminMessagesTab(studentId);
+  } catch (e) {
+    if (status) {
+      status.textContent = e.message;
+      status.className = 'text-xs text-red-400';
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+};

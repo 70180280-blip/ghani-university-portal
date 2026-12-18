@@ -287,3 +287,18 @@ CREATE TABLE IF NOT EXISTS teacher_course_assignments (
 
 CREATE INDEX IF NOT EXISTS idx_tca_teacher ON teacher_course_assignments (teacher_id);
 CREATE INDEX IF NOT EXISTS idx_tca_course ON teacher_course_assignments (course_code);
+
+CREATE TABLE IF NOT EXISTS support_messages (
+  id SERIAL PRIMARY KEY,
+  student_id INT NOT NULL,
+  reg_no VARCHAR(32) NOT NULL,
+  student_name VARCHAR(128) NOT NULL,
+  batch VARCHAR(32) NULL,
+  sender_role VARCHAR(16) NOT NULL DEFAULT 'student',
+  message TEXT NOT NULL,
+  is_read_by_admin INT NOT NULL DEFAULT 0,
+  is_read_by_student INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_sm_student ON support_messages (student_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_sm_admin_unread ON support_messages (is_read_by_admin);

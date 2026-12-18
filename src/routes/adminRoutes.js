@@ -10,6 +10,7 @@ const fs = require('fs');
 
 const adminAuthController = require('../controllers/adminAuthController');
 const adminPortalController = require('../controllers/adminPortalController');
+const supportMessagesController = require('../controllers/supportMessagesController');
 const { requireAdminAuth, loginRateLimiter } = require('../middleware/auth');
 
 const os = require('os');
@@ -78,6 +79,10 @@ router.get('/export', adminPortalController.exportDataToExcel);
 router.post('/ai/search', adminPortalController.aiSearch);
 router.get('/ai/at-risk', adminPortalController.getAtRiskReport);
 router.get('/audit-logs', adminPortalController.getAuditLogs);
+
+// Admin <-> Student Support Message Box
+router.get('/messages', supportMessagesController.getAdminMessages);
+router.post('/messages/reply', supportMessagesController.replyAdminMessage);
 
 
 module.exports = router;

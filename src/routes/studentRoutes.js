@@ -7,6 +7,7 @@ const router = express.Router();
 const studentAuthController = require('../controllers/studentAuthController');
 const studentPortalController = require('../controllers/studentPortalController');
 const studentAiController = require('../controllers/studentAiController');
+const supportMessagesController = require('../controllers/supportMessagesController');
 const { requireStudentAuth, loginRateLimiter, aiRateLimiter } = require('../middleware/auth');
 
 // Public auth endpoints
@@ -31,6 +32,11 @@ router.get('/details', studentPortalController.getPersonalDetails);
 router.get('/admit-card', studentPortalController.getAdmitCard);
 router.get('/admit-card/pdf', studentPortalController.downloadAdmitCardPDF);
 router.get('/academic-calendar', studentPortalController.getAcademicCalendar);
+
+// Student <-> Admin Support Message Box
+router.get('/messages', supportMessagesController.getStudentMessages);
+router.get('/messages/unread', supportMessagesController.getStudentUnreadCount);
+router.post('/messages', supportMessagesController.sendStudentMessage);
 
 // Protected AI endpoints (with rate limiting)
 router.post('/ai/chat', aiRateLimiter, studentAiController.chat);

@@ -269,4 +269,19 @@ CREATE TABLE IF NOT EXISTS teacher_course_assignments (
   INDEX idx_tca_course (course_code)
 );
 
+CREATE TABLE IF NOT EXISTS support_messages (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  student_id INT NOT NULL,
+  reg_no VARCHAR(32) NOT NULL,
+  student_name VARCHAR(128) NOT NULL,
+  batch VARCHAR(32) NULL,
+  sender_role VARCHAR(16) NOT NULL DEFAULT 'student',
+  message TEXT NOT NULL,
+  is_read_by_admin INT NOT NULL DEFAULT 0,
+  is_read_by_student INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_sm_student (student_id, created_at),
+  INDEX idx_sm_admin_unread (is_read_by_admin)
+);
+
 

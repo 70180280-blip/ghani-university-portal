@@ -82,6 +82,10 @@ window.openView = function (viewName) {
       title.innerText = 'CGPA Goal Calculator & Simulator';
       loadWhatIfView(body);
       break;
+    case 'support-messages':
+      title.innerText = 'Message Admin • Student Support Box';
+      loadSupportMessagesView(body);
+      break;
     default:
       window.closeViewModal();
   }
@@ -2012,4 +2016,117 @@ function formatMarkdown(text) {
     .replace(/•\s+(.*)/g, '<li class="ml-4 list-disc">$1</li>')
     .replace(/\n\n/g, '<br/><br/>')
     .replace(/\n/g, '<br/>');
+}
+
+// ============================================================================
+// STUDENT <-> ADMIN SUPPORT MESSAGE BOX
+// ============================================================================
+
+async function refreshStudentUnreadBadge() {
+  try {
+    const res = await fetch('/api/student/messages/unread', { cache: 'no-store' });
+    const data = await res.json();
+    const badge = document.getElementById('tile-support-unread');
+    if (badge) {
+      if (data && data.success && Number(data.unread) > 0) {
+        badge.textContent = `${data.unread} New`;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+  } catch (_) {}
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', () => setTimeout(refreshStudentUnreadBadge, 1200));
+} else {
+  setTimeout(refreshStudentUnreadBadge, 1200);
+}
+
+async function loadSupportMessagesView(container) {
+  try {
+    const res = await fetch('/api/student/messages', { cache: 'no-store' });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'Failed to load messages');
+
+    const unreadBadge = document.getElementById('tile-support-unread');
+    if (unreadBadge) unreadBadge.classList.add('hidden');
+
+    const msgs = data.messages || [];
+
+    const threadHtml = msgs.length === 0
+      ? `<div class="p-8 text-center text-slate-400 text-xs space-y-1">
+           <p class="font-semibold text-slate-200">No messages yet.</p>
+           <p>Agar aapke results, attendance, timetable ya kisi bhi cheez mein koi masla hai to neeche message likh kar Admin ko bhejein.</p>
+         </div>`
+      : msgs.map(m => {
+          const isStudent = m.sender_role === 'student';
+          const timeStr = m.created_at ? new Date(m.created_at).toLocaleString() : '';
+          return `
+            <div class="flex ${isStudent ? 'justify-end' : 'justify-start'}">
+              <div class="max-w-[82%] rounded-2xl px-4 py-2.5 text-xs shadow ${isStudent ? 'bg-[#0B4A78] text-white border border-sky-500/30 rounded-br-sm' : 'bg-slate-800 text-slate-100 border border-[#C89028]/50 rounded-bl-sm'}">
+                <div class="flex items-center justify-between gap-3 mb-1">
+                  <span class="font-bold text-[10px] uppercase tracking-wider ${isStudent ? 'text-sky-200' : 'text-[#E8C068]'}">${isStudent ? 'You' : 'Admin Support'}</span>
+                  ${timeStr ? `<span class="text-[10px] text-slate-400">${escapeHtml(timeStr)}</span>` : ''}
+                </div>
+                <p class="leading-relaxed whitespace-pre-wrap">${escapeHtml(m.message)}</p>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+    container.innerHTML = `
+      <div class="space-y-4">
+        <div class="flex items-center justify-between text-xs text-slate-400">
+          <span>Direct communication with University Administration</span>
+          <button type="button" onclick="openView('support-messages')" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 font-semibold">Refresh</button>
+        </div>
+
+        <div id="student-msg-thread" class="h-72 overflow-y-auto p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
+          ${threadHtml}
+        </div>
+
+        <form onsubmit="event.preventDefault(); window.sendStudentSupportMsg();" class="space-y-3">
+          <textarea id="student-support-msg-input" rows="3" required placeholder="Apna masla ya sawal yahan likhein (e.g. Attendance ya Result correction)..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#C89028]"></textarea>
+          <div class="flex items-center justify-between gap-3">
+            <span id="student-support-msg-status" class="text-xs"></span>
+            <button type="submit" id="student-support-send-btn" class="px-5 py-2 bg-[#C89028] hover:bg-[#B88010] text-[#003050] font-bold rounded-xl text-xs shadow transition">Send Message to Admin</button>
+          </div>
+        </form>
+      </div>
+    `;
+
+    const box = document.getElementById('student-msg-thread');
+    if (box) box.scrollTop = box.scrollHeight;
+
+    window.sendStudentSupportMsg = async function () {
+      const input = document.getElementById('student-support-msg-input');
+      const status = document.getElementById('student-support-msg-status');
+      const btn = document.getElementById('student-support-send-btn');
+      const message = (input && input.value || '').trim();
+      if (!message) return;
+
+      if (btn) btn.disabled = true;
+      try {
+        const r = await fetch('/api/student/messages', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message })
+        });
+        const d = await r.json();
+        if (!d.success) throw new Error(d.error || 'Failed to send');
+        loadSupportMessagesView(container);
+      } catch (e) {
+        if (status) {
+          status.textContent = e.message;
+          status.className = 'text-xs text-red-400';
+        }
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    };
+  } catch (err) {
+    container.innerHTML = `<div class="p-6 text-red-400 text-xs">Failed to load messages: ${escapeHtml(err.message)}</div>`;
+  }
 }

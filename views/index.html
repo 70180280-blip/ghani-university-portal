@@ -392,6 +392,22 @@
           <p class="text-xs text-slate-400 mt-3 pt-2 border-t border-slate-700/50">Simulate upcoming semester credit hours</p>
         </div>
 
+        <!-- Student Support Message Box Tile -->
+        <div onclick="openView('support-messages')" class="fiori-tile rounded-xl p-5 cursor-pointer flex flex-col justify-between border-[#0B4A78]/40 hover:border-[#C89028] transition">
+          <div>
+            <div class="flex justify-between items-center mb-2">
+              <span class="text-xs font-semibold text-slate-400">Admin Help Desk</span>
+              <div class="flex items-center gap-1.5">
+                <span id="tile-support-unread" class="hidden px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">New Reply</span>
+                <div class="p-2 rounded-lg bg-[#C89028]/15 text-[#C89028]"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg></div>
+              </div>
+            </div>
+            <h3 class="text-sm font-bold text-white mb-1">Message Admin</h3>
+            <p class="text-xl font-bold text-[#C89028]">Support Box</p>
+          </div>
+          <p class="text-xs text-slate-400 mt-3 pt-2 border-t border-slate-700/50">Report any issue &amp; view Admin replies</p>
+        </div>
+
       </div>
     </section>
 
@@ -427,7 +443,7 @@
 
   <!-- Frontend Logic & 3D Desktop World Globe -->
   <script src="/js/live-clock.js?v=20261216_live"></script>
-  <script src="/js/portal.js?v=20261216_liveyear"></script>
+  <script src="/js/portal.js?v=20261218_msgbox"></script>
 </body>
 </html>
 
