@@ -2058,7 +2058,7 @@ async function loadSupportMessagesView(container) {
     const threadHtml = msgs.length === 0
       ? `<div class="p-8 text-center text-slate-400 text-xs space-y-1">
            <p class="font-semibold text-slate-200">No messages yet.</p>
-           <p>Agar aapke results, attendance, timetable ya kisi bhi cheez mein koi masla hai to neeche message likh kar Admin ko bhejein.</p>
+           <p>If you have any questions or issues regarding your results, attendance, timetable, or academic records, please send a message to the Administration below.</p>
          </div>`
       : msgs.map(m => {
           const isStudent = m.sender_role === 'student';
@@ -2088,7 +2088,7 @@ async function loadSupportMessagesView(container) {
         </div>
 
         <form onsubmit="event.preventDefault(); window.sendStudentSupportMsg();" class="space-y-3">
-          <textarea id="student-support-msg-input" rows="3" required placeholder="Apna masla ya sawal yahan likhein (e.g. Attendance ya Result correction)..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#C89028]"></textarea>
+          <textarea id="student-support-msg-input" rows="3" required placeholder="Describe your inquiry or issue here (e.g. Attendance or Result correction)..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#C89028]"></textarea>
           <div class="flex items-center justify-between gap-3">
             <span id="student-support-msg-status" class="text-xs"></span>
             <button type="submit" id="student-support-send-btn" class="px-5 py-2 bg-[#C89028] hover:bg-[#B88010] text-[#003050] font-bold rounded-xl text-xs shadow transition">Send Message to Admin</button>

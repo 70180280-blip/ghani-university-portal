@@ -2199,7 +2199,7 @@ window.loadAdminMessagesTab = async function (selectedStudentId = null) {
       container.innerHTML = `
         <div class="p-8 rounded-2xl bg-slate-900 border border-slate-800 text-center space-y-2">
           <h3 class="text-sm font-bold text-white">💬 Student Support Messages</h3>
-          <p class="text-xs text-slate-400">Abhi tak kisi student ne message nahi bheja. Jab koi student portal se message bhejega to woh yahan show hoga aur aap yahin se reply kar sakenge.</p>
+          <p class="text-xs text-slate-400">No student messages have been received yet. When a student submits an inquiry from the Student Portal, it will appear here for your response.</p>
         </div>
       `;
       return;
@@ -2263,7 +2263,7 @@ window.loadAdminMessagesTab = async function (selectedStudentId = null) {
           </div>
 
           <form onsubmit="event.preventDefault(); window.sendAdminSupportReply(${activeThread.student_id});" class="space-y-3">
-            <textarea id="admin-support-reply-input" rows="2" required placeholder="Student ko reply likhein..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#C89028]"></textarea>
+            <textarea id="admin-support-reply-input" rows="2" required placeholder="Write an official reply to the student..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#C89028]"></textarea>
             <div class="flex items-center justify-between gap-3">
               <span id="admin-support-reply-status" class="text-xs"></span>
               <button type="submit" id="admin-support-reply-btn" class="px-5 py-2 bg-[#C89028] hover:bg-[#B88010] text-[#003050] font-bold rounded-xl text-xs shadow transition">Send Reply to Student</button>
