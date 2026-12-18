@@ -105,7 +105,7 @@
         </div>
         <div>
           <h1 class="text-base sm:text-lg font-black tracking-tight leading-tight uppercase">Ghani University</h1>
-          <p class="text-[11px] text-[#C89028] hidden sm:block font-medium">Sheikhupura Campus • Excellence in Education &amp; Innovation</p>
+          <p class="text-[11px] text-[#C89028] hidden sm:block font-medium">Excellence in Education &amp; Innovation</p>
         </div>
       </div>
 
@@ -137,22 +137,11 @@
   <!-- ===================================================================== -->
   <!-- 2. STUDENT LOGIN VIEW (Default when unauthenticated)                   -->
   <!-- ===================================================================== -->
-  <main id="login-section" class="flex-1 flex items-center justify-center p-4 sm:p-6 lg:p-8">
-    <div class="w-full max-w-5xl flex flex-col lg:flex-row items-center justify-center gap-8 lg:gap-14">
-      
-      <!-- ORBITAL TYPE 3D TURNING GLOBE (React Bits Pro Inspired) -->
-      <div class="flex flex-col items-center text-center space-y-3 lg:max-w-md select-none">
-        <div class="relative w-[320px] h-[320px] sm:w-[380px] sm:h-[380px] flex items-center justify-center">
-          <canvas id="orbital-type-canvas" class="w-full h-full cursor-grab active:cursor-grabbing" style="touch-action: none;"></canvas>
-        </div>
-        <div class="space-y-1 pt-2">
-          <h2 class="text-2xl font-black text-white tracking-wider uppercase">Ghani University</h2>
-          <p class="text-xs text-[#C89028] font-semibold tracking-wide">Sheikhupura • Excellence in Education &amp; Innovation</p>
-        </div>
-      </div>
+  <main id="login-section" class="flex-1 flex items-center justify-center p-4 sm:p-6 lg:p-8 relative overflow-hidden" style="background-image: linear-gradient(135deg, rgba(11, 22, 42, 0.72), rgba(45, 16, 30, 0.78)), url('/images/campus-bg.jpg?v=20261218_campus'); background-size: cover; background-position: center;">
+    <div class="w-full max-w-md mx-auto flex items-center justify-center relative z-10">
 
-      <!-- STUDENT LOGIN CARD -->
-      <div class="w-full max-w-md bg-slate-900/95 border border-slate-800 rounded-2xl shadow-2xl p-6 sm:p-8 space-y-6 backdrop-blur-md">
+      <!-- STUDENT LOGIN CARD (CENTERED) -->
+      <div class="w-full max-w-md bg-slate-900/90 border border-[#C89028]/50 rounded-2xl shadow-2xl p-6 sm:p-8 space-y-6 backdrop-blur-md">
         
         <!-- Login Header with Official Logo -->
         <div class="text-center space-y-2">
@@ -160,7 +149,7 @@
             <img src="/images/logo.png?v=20261215_crest" alt="Ghani University Logo" class="h-16 w-16 object-contain mx-auto" />
           </div>
           <h3 class="text-lg font-bold text-white">Student Portal Sign In</h3>
-          <p class="text-xs text-[#DBE6F2]">Ghani University, Sheikhupura</p>
+          <p class="text-xs text-[#DBE6F2]">Ghani University Hub Portal</p>
         </div>
 
         <!-- Error Alert -->
@@ -227,7 +216,7 @@
             Reg No: <span id="banner-reg-no" class="font-mono text-[#C89028] font-bold">—</span>
           </p>
           <p class="text-xs text-[#DBE6F2]">
-            Current Class: <strong id="banner-class" class="text-white">—</strong> | Sheikhupura Campus • <span class="text-[#C89028] font-medium">Excellence in Education &amp; Innovation</span>
+            Current Class: <strong id="banner-class" class="text-white">—</strong> • <span class="text-[#C89028] font-medium">Excellence in Education &amp; Innovation</span>
           </p>
         </div>
 
@@ -432,13 +421,12 @@
 
   <!-- Footer -->
   <footer class="mt-auto py-6 text-center text-xs text-slate-500 border-t border-slate-800/80 no-print">
-    <p>Ghani University &copy; <span data-live-year>2026</span> Ghani University, Sheikhupura, Pakistan.</p>
+    <p>Ghani University &copy; <span data-live-year>2026</span> Ghani University Hub Portal.</p>
     <p class="mt-1 text-[11px] text-slate-600">Official Student Academic Information Portal</p>
   </footer>
 
   <!-- Frontend Logic & 3D Desktop World Globe -->
   <script src="/js/live-clock.js?v=20261216_live"></script>
-  <script src="/js/orbital-type.js?v=20261215_palette"></script>
   <script src="/js/portal.js?v=20261216_liveyear"></script>
 </body>
 </html>
