@@ -2148,6 +2148,9 @@ function formatMarkdown(text) {
 // ============================================================================
 
 let activeAdminMsgStudentId = null;
+let adminMsgThreadsCache = [];
+let adminMsgAllStudentsCache = [];
+let adminMsgSearchQuery = '';
 
 async function refreshAdminUnreadBadge() {
   try {
@@ -2171,6 +2174,91 @@ if (document.readyState === 'loading') {
   setTimeout(refreshAdminUnreadBadge, 1500);
 }
 
+window.renderAdminMessageStudentList = function () {
+  const listEl = document.getElementById('admin-msg-student-list');
+  if (!listEl) return;
+
+  const q = String(adminMsgSearchQuery || '').trim().toLowerCase();
+  const threadIds = new Set(adminMsgThreadsCache.map(t => t.student_id));
+
+  const matchedThreads = adminMsgThreadsCache.filter(t => {
+    if (!q) return true;
+    return String(t.student_name || '').toLowerCase().includes(q)
+      || String(t.reg_no || '').toLowerCase().includes(q)
+      || String(t.batch || '').toLowerCase().includes(q);
+  });
+
+  const matchedNewStudents = q
+    ? adminMsgAllStudentsCache.filter(s => {
+        if (threadIds.has(s.id)) return false;
+        const reg = String(s.registration_no || s.reg_no || '');
+        return String(s.name || '').toLowerCase().includes(q)
+          || reg.toLowerCase().includes(q)
+          || String(s.batch || '').toLowerCase().includes(q);
+      }).slice(0, 25)
+    : [];
+
+  let html = matchedThreads.map(t => {
+    const isAct = t.student_id === activeAdminMsgStudentId;
+    return `
+      <button type="button" onclick="window.loadAdminMessagesTab(${t.student_id})" class="w-full text-left p-3 rounded-xl border transition ${isAct ? 'bg-[#0B4A78]/50 border-[#C89028]' : 'bg-slate-800/40 border-slate-800 hover:border-slate-700'}">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-bold text-xs text-white truncate">${escapeHtml(t.student_name)}</span>
+          ${t.unread_count > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-red-500 text-white">${t.unread_count}</span>` : ''}
+        </div>
+        <p class="text-[11px] font-mono text-[#C89028]">Reg: ${escapeHtml(t.reg_no)}${t.batch ? ` • Batch ${escapeHtml(t.batch)}` : ''}</p>
+        <p class="text-[11px] text-slate-400 truncate mt-1">${escapeHtml(t.last_message || '')}</p>
+      </button>
+    `;
+  }).join('');
+
+  if (matchedNewStudents.length > 0) {
+    html += `<div class="pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Start New Message</div>`;
+    html += matchedNewStudents.map(s => {
+      const reg = String(s.registration_no || s.reg_no || '');
+      const isAct = s.id === activeAdminMsgStudentId;
+      return `
+        <button type="button" onclick="window.openNewStudentThread(${s.id})" class="w-full text-left p-3 rounded-xl border transition ${isAct ? 'bg-[#0B4A78]/50 border-[#C89028]' : 'bg-slate-800/30 border-slate-800 hover:border-slate-700'}">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-xs text-white truncate">${escapeHtml(s.name)}</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300">New</span>
+          </div>
+          <p class="text-[11px] font-mono text-[#C89028]">Reg: ${escapeHtml(reg)}${s.batch ? ` • Batch ${escapeHtml(s.batch)}` : ''}</p>
+        </button>
+      `;
+    }).join('');
+  }
+
+  if (!html) {
+    html = `<p class="text-xs text-slate-400 text-center py-6">No matching student found.</p>`;
+  }
+
+  listEl.innerHTML = html;
+};
+
+window.onAdminMsgSearchInput = function (val) {
+  adminMsgSearchQuery = val || '';
+  window.renderAdminMessageStudentList();
+};
+
+window.openNewStudentThread = function (studentId) {
+  const stu = adminMsgAllStudentsCache.find(s => s.id === studentId);
+  if (!stu) return;
+  const reg = String(stu.registration_no || stu.reg_no || '');
+  if (!adminMsgThreadsCache.some(t => t.student_id === studentId)) {
+    adminMsgThreadsCache.unshift({
+      student_id: stu.id,
+      reg_no: reg,
+      student_name: stu.name,
+      batch: stu.batch,
+      unread_count: 0,
+      last_message: 'Start a new conversation...',
+      messages: []
+    });
+  }
+  window.loadAdminMessagesTab(studentId);
+};
+
 window.loadAdminMessagesTab = async function (selectedStudentId = null) {
   const container = document.getElementById('admin-messages-container');
   if (!container) return;
@@ -2183,9 +2271,21 @@ window.loadAdminMessagesTab = async function (selectedStudentId = null) {
     const url = activeAdminMsgStudentId
       ? `/api/admin/messages?studentId=${encodeURIComponent(activeAdminMsgStudentId)}`
       : '/api/admin/messages';
-    const res = await fetch(url, { cache: 'no-store' });
+    const [res, stuRes] = await Promise.all([
+      fetch(url, { cache: 'no-store' }),
+      adminMsgAllStudentsCache.length > 0 ? Promise.resolve(null) : fetch('/api/admin/students', { cache: 'no-store' })
+    ]);
     const data = await res.json();
     if (!data.success) throw new Error(data.error || 'Failed to load messages');
+
+    if (stuRes) {
+      try {
+        const sData = await stuRes.json();
+        if (sData && sData.success && Array.isArray(sData.students)) {
+          adminMsgAllStudentsCache = sData.students;
+        }
+      } catch (_) {}
+    }
 
     const badge = document.getElementById('admin-msg-unread-badge');
     if (badge) {
@@ -2197,8 +2297,14 @@ window.loadAdminMessagesTab = async function (selectedStudentId = null) {
       }
     }
 
-    const threads = data.threads || [];
-    if (threads.length === 0) {
+    const serverThreads = data.threads || [];
+    // Preserve any newly-opened empty thread if not yet in serverThreads
+    const existingNew = adminMsgThreadsCache.find(
+      t => t.student_id === activeAdminMsgStudentId && (!t.messages || t.messages.length === 0) && !serverThreads.some(st => st.student_id === t.student_id)
+    );
+    adminMsgThreadsCache = existingNew ? [existingNew, ...serverThreads] : serverThreads;
+
+    if (adminMsgThreadsCache.length === 0 && adminMsgAllStudentsCache.length === 0) {
       container.innerHTML = `
         <div class="p-8 rounded-2xl bg-slate-900 border border-slate-800 text-center space-y-2">
           <h3 class="text-sm font-bold text-white">💬 Student Support Messages</h3>
@@ -2208,38 +2314,33 @@ window.loadAdminMessagesTab = async function (selectedStudentId = null) {
       return;
     }
 
-    if (!activeAdminMsgStudentId || !threads.some(t => t.student_id === activeAdminMsgStudentId)) {
-      activeAdminMsgStudentId = threads[0].student_id;
+    if (!activeAdminMsgStudentId || !adminMsgThreadsCache.some(t => t.student_id === activeAdminMsgStudentId)) {
+      activeAdminMsgStudentId = adminMsgThreadsCache[0] ? adminMsgThreadsCache[0].student_id : null;
     }
-    const activeThread = threads.find(t => t.student_id === activeAdminMsgStudentId) || threads[0];
+    const activeThread = adminMsgThreadsCache.find(t => t.student_id === activeAdminMsgStudentId) || adminMsgThreadsCache[0] || null;
 
     container.innerHTML = `
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <!-- Left: Student Threads List -->
+        <!-- Left: Student Threads List + Search -->
         <div class="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
           <div class="flex items-center justify-between">
-            <h3 class="text-sm font-bold text-white">Students (${threads.length})</h3>
-            <button type="button" onclick="window.loadAdminMessagesTab(${activeThread.student_id})" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 text-[11px] font-semibold border border-slate-700">Refresh</button>
+            <h3 class="text-sm font-bold text-white">Students (${adminMsgThreadsCache.length})</h3>
+            <button type="button" onclick="window.loadAdminMessagesTab(${activeThread ? activeThread.student_id : 'null'})" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 text-[11px] font-semibold border border-slate-700">Refresh</button>
           </div>
-          <div class="space-y-2 max-h-[420px] overflow-y-auto">
-            ${threads.map(t => {
-              const isAct = t.student_id === activeThread.student_id;
-              return `
-                <button type="button" onclick="window.loadAdminMessagesTab(${t.student_id})" class="w-full text-left p-3 rounded-xl border transition ${isAct ? 'bg-[#0B4A78]/50 border-[#C89028]' : 'bg-slate-800/40 border-slate-800 hover:border-slate-700'}">
-                  <div class="flex items-center justify-between gap-2">
-                    <span class="font-bold text-xs text-white truncate">${escapeHtml(t.student_name)}</span>
-                    ${t.unread_count > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-red-500 text-white">${t.unread_count}</span>` : ''}
-                  </div>
-                  <p class="text-[11px] font-mono text-[#C89028]">Reg: ${escapeHtml(t.reg_no)}${t.batch ? ` • Batch ${escapeHtml(t.batch)}` : ''}</p>
-                  <p class="text-[11px] text-slate-400 truncate mt-1">${escapeHtml(t.last_message || '')}</p>
-                </button>
-              `;
-            }).join('')}
-          </div>
+          <input
+            id="admin-msg-student-search"
+            type="text"
+            value="${escapeHtml(adminMsgSearchQuery)}"
+            oninput="window.onAdminMsgSearchInput(this.value)"
+            placeholder="Search by name, reg no, or batch..."
+            class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#C89028]"
+          />
+          <div id="admin-msg-student-list" class="space-y-2 max-h-[380px] overflow-y-auto"></div>
         </div>
 
         <!-- Right: Active Conversation & Reply Box -->
         <div class="lg:col-span-2 p-5 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col space-y-4">
+          ${activeThread ? `
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
             <div>
               <h3 class="text-sm font-bold text-white">${escapeHtml(activeThread.student_name)}</h3>
@@ -2248,21 +2349,23 @@ window.loadAdminMessagesTab = async function (selectedStudentId = null) {
           </div>
 
           <div id="admin-msg-thread" class="h-72 overflow-y-auto p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
-            ${(activeThread.messages || []).map(m => {
-              const isAdmin = m.sender_role === 'admin';
-              const timeStr = m.created_at ? new Date(m.created_at).toLocaleString() : '';
-              return `
-                <div class="flex ${isAdmin ? 'justify-end' : 'justify-start'}">
-                  <div class="max-w-[82%] rounded-2xl px-4 py-2.5 text-xs shadow ${isAdmin ? 'bg-[#C89028]/20 text-white border border-[#C89028]/60 rounded-br-sm' : 'bg-slate-800 text-slate-100 border border-slate-700 rounded-bl-sm'}">
-                    <div class="flex items-center justify-between gap-3 mb-1">
-                      <span class="font-bold text-[10px] uppercase tracking-wider ${isAdmin ? 'text-[#E8C068]' : 'text-sky-300'}">${isAdmin ? 'Admin Reply' : escapeHtml(activeThread.student_name)}</span>
-                      ${timeStr ? `<span class="text-[10px] text-slate-400">${escapeHtml(timeStr)}</span>` : ''}
+            ${(activeThread.messages || []).length === 0
+              ? `<div class="p-6 text-center text-xs text-slate-400">No messages in this conversation yet. Send an official message below.</div>`
+              : (activeThread.messages || []).map(m => {
+                  const isAdmin = m.sender_role === 'admin';
+                  const timeStr = m.created_at ? new Date(m.created_at).toLocaleString() : '';
+                  return `
+                    <div class="flex ${isAdmin ? 'justify-end' : 'justify-start'}">
+                      <div class="max-w-[82%] rounded-2xl px-4 py-2.5 text-xs shadow ${isAdmin ? 'bg-[#C89028]/20 text-white border border-[#C89028]/60 rounded-br-sm' : 'bg-slate-800 text-slate-100 border border-slate-700 rounded-bl-sm'}">
+                        <div class="flex items-center justify-between gap-3 mb-1">
+                          <span class="font-bold text-[10px] uppercase tracking-wider ${isAdmin ? 'text-[#E8C068]' : 'text-sky-300'}">${isAdmin ? 'Admin Reply' : escapeHtml(activeThread.student_name)}</span>
+                          ${timeStr ? `<span class="text-[10px] text-slate-400">${escapeHtml(timeStr)}</span>` : ''}
+                        </div>
+                        <p class="leading-relaxed whitespace-pre-wrap">${escapeHtml(m.message)}</p>
+                      </div>
                     </div>
-                    <p class="leading-relaxed whitespace-pre-wrap">${escapeHtml(m.message)}</p>
-                  </div>
-                </div>
-              `;
-            }).join('')}
+                  `;
+                }).join('')}
           </div>
 
           <form onsubmit="event.preventDefault(); window.sendAdminSupportReply(${activeThread.student_id});" class="space-y-3">
@@ -2272,10 +2375,12 @@ window.loadAdminMessagesTab = async function (selectedStudentId = null) {
               <button type="submit" id="admin-support-reply-btn" class="px-5 py-2 bg-[#C89028] hover:bg-[#B88010] text-[#003050] font-bold rounded-xl text-xs shadow transition">Send Reply to Student</button>
             </div>
           </form>
+          ` : `<div class="p-8 text-center text-xs text-slate-400">Use the search box on the left to select a student and start a conversation.</div>`}
         </div>
       </div>
     `;
 
+    window.renderAdminMessageStudentList();
     const box = document.getElementById('admin-msg-thread');
     if (box) box.scrollTop = box.scrollHeight;
   } catch (err) {
