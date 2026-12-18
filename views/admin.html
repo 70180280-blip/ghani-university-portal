@@ -46,7 +46,6 @@
     })();
   </script>
   <script src="/js/live-clock.js?v=20261216_live" defer></script>
-  <script src="/js/orbital-type.js?v=20261215_palette" defer></script>
   <script src="/js/admin.js?v=20261218_msgbox" defer></script>
 </head>
 <body class="flex flex-col min-h-screen">
@@ -97,29 +96,18 @@
   <!-- ===================================================================== -->
   <!-- 1. ADMIN LOGIN VIEW                                                   -->
   <!-- ===================================================================== -->
-  <main id="admin-login-view" class="flex-1 flex items-center justify-center p-4 sm:p-6 lg:p-8">
-    <div class="w-full max-w-5xl flex flex-col lg:flex-row items-center justify-center gap-8 lg:gap-14">
+  <main id="admin-login-view" class="flex-1 flex items-center justify-center p-4 sm:p-6 lg:p-8 relative overflow-hidden" style="background-image: linear-gradient(135deg, rgba(11, 22, 42, 0.48), rgba(35, 14, 24, 0.56)), url('/images/campus-bg.jpg?v=20261218_realcampus'); background-size: cover; background-position: center;">
+    <div class="w-full max-w-md mx-auto flex items-center justify-center relative z-10">
 
-      <!-- ORBITAL TYPE 3D TURNING GLOBE -->
-      <div class="flex flex-col items-center text-center space-y-3 lg:max-w-md select-none">
-        <div class="relative w-[320px] h-[320px] sm:w-[380px] sm:h-[380px] flex items-center justify-center">
-          <canvas id="orbital-type-canvas-admin" class="w-full h-full cursor-grab active:cursor-grabbing" style="touch-action: none;"></canvas>
-        </div>
-        <div class="space-y-1 pt-2">
-          <h2 class="text-2xl font-black text-white tracking-wider uppercase">Ghani University</h2>
-          <p class="text-xs text-[#C89028] font-semibold tracking-wide">Sheikhupura • Administrator Command ERP</p>
-        </div>
-      </div>
-
-      <!-- ADMIN LOGIN CARD -->
-      <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 sm:p-8 space-y-6">
+      <!-- ADMIN LOGIN CARD (CENTERED) -->
+      <div class="w-full max-w-md bg-slate-900/90 border border-[#C89028]/50 rounded-2xl shadow-2xl p-6 sm:p-8 space-y-6 backdrop-blur-md">
         
         <div class="text-center space-y-2">
           <div class="inline-flex items-center justify-center p-2 rounded-2xl bg-white border-2 border-[#C89028]/65 shadow-lg mb-1">
             <img src="/images/logo.png?v=20261215_crest" alt="Ghani University" class="w-14 h-14 object-contain" />
           </div>
           <h2 class="text-xl font-bold text-white">Administrator Portal Sign In</h2>
-          <p class="text-xs text-slate-400">Ghani University • Sheikhupura</p>
+          <p class="text-xs text-[#DBE6F2]">Ghani University Hub Portal</p>
         </div>
 
         <div id="admin-login-error" class="hidden p-3 rounded-lg bg-red-950/50 border border-red-500/50 text-red-300 text-xs text-center font-medium"></div>
@@ -162,7 +150,7 @@
             <h2 class="text-sm sm:text-base font-bold text-white">Ghani University Administration Command Center</h2>
             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/35">System Online</span>
           </div>
-          <p class="text-xs text-slate-300">Sheikhupura Campus • Academic Session <span data-live-session>2026-2027</span> • Registrar Office</p>
+          <p class="text-xs text-slate-300">Academic Session <span data-live-session>2026-2027</span> • Registrar Office</p>
           <p class="text-[11px] font-mono text-[#E8C068] mt-0.5" data-live-clock></p>
         </div>
       </div>
