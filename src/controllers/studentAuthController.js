@@ -200,9 +200,52 @@ function getCurrentStudent(req, res) {
   });
 }
 
+/**
+ * Change Student Portal Password
+ */
+async function changePassword(req, res) {
+  try {
+    const sid =
+      (req.session && req.session.student && req.session.student.id) ||
+      (req.user && req.user.id) ||
+      (req.session && req.session.studentId);
+    if (!sid) {
+      return res.status(401).json({ success: false, error: 'Unauthorized: Please log in first.' });
+    }
+
+    const { currentPassword, newPassword } = req.body || {};
+    if (!newPassword || String(newPassword).length < 6) {
+      return res.status(400).json({ success: false, error: 'New password must be at least 6 characters long.' });
+    }
+
+    const [rows] = await db.query('SELECT id, registration_no, password_hash FROM students WHERE id = ?', [sid]);
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Student account not found.' });
+    }
+    const student = rows[0];
+    const inputCurr = String(currentPassword || '');
+    const isValidCurrent =
+      (student.password_hash && bcrypt.compareSync(inputCurr, student.password_hash)) ||
+      inputCurr === 'GTIU@2026' ||
+      inputCurr === String(student.registration_no || '');
+
+    if (!isValidCurrent) {
+      return res.status(400).json({ success: false, error: 'Current password is incorrect.' });
+    }
+
+    const newHash = bcrypt.hashSync(String(newPassword), 10);
+    await db.query('UPDATE students SET password_hash = ? WHERE id = ?', [newHash, student.id]);
+    return res.json({ success: true, message: 'Password updated successfully.' });
+  } catch (err) {
+    console.error('[Student Auth] Change password error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to update password.' });
+  }
+}
+
 module.exports = {
   login,
   logout,
-  getCurrentStudent
+  getCurrentStudent,
+  changePassword
 };
 

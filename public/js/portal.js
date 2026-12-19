@@ -94,6 +94,10 @@ window.openView = function (viewName) {
       title.innerText = 'Notifications & Alerts';
       loadNotificationsView(body);
       break;
+    case 'change-password':
+      title.innerText = 'Change Portal Password';
+      loadChangePasswordView(body);
+      break;
     default:
       window.closeViewModal();
   }
@@ -2257,6 +2261,63 @@ async function loadNotificationsView(container) {
   } catch (err) {
     container.innerHTML = `<div class="p-6 text-red-400 text-xs">Failed to load notifications: ${escapeHtml(err.message)}</div>`;
   }
+}
+
+function loadChangePasswordView(container) {
+  container.innerHTML = `
+    <form onsubmit="event.preventDefault(); window.submitChangeStudentPassword();" class="max-w-md mx-auto p-5 rounded-xl bg-slate-800/50 border border-slate-700 space-y-4">
+      <div>
+        <h4 class="text-sm font-bold text-white">Update Your Portal Password</h4>
+        <p class="text-xs text-slate-400 mt-0.5">Minimum 6 characters required.</p>
+      </div>
+      <div>
+        <label class="block text-xs text-slate-300 mb-1">Current Password</label>
+        <input id="sap-pw-curr" type="password" required placeholder="Enter current password" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+      </div>
+      <div>
+        <label class="block text-xs text-slate-300 mb-1">New Password</label>
+        <input id="sap-pw-new" type="password" required minlength="6" placeholder="Minimum 6 characters" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+      </div>
+      <div>
+        <label class="block text-xs text-slate-300 mb-1">Confirm New Password</label>
+        <input id="sap-pw-confirm" type="password" required minlength="6" placeholder="Re-enter new password" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+      </div>
+      <div class="flex items-center gap-3">
+        <button type="submit" id="sap-pw-btn" class="px-5 py-2 bg-[#C89028] hover:bg-[#B88010] text-[#003050] font-bold rounded-lg text-xs">Update Password</button>
+        <span id="sap-pw-msg" class="text-xs"></span>
+      </div>
+    </form>
+  `;
+
+  window.submitChangeStudentPassword = async function () {
+    const msg = document.getElementById('sap-pw-msg');
+    const btn = document.getElementById('sap-pw-btn');
+    const currentPassword = document.getElementById('sap-pw-curr')?.value || '';
+    const newPassword = document.getElementById('sap-pw-new')?.value || '';
+    const confirmPassword = document.getElementById('sap-pw-confirm')?.value || '';
+    if (newPassword !== confirmPassword) {
+      if (msg) { msg.textContent = 'New passwords do not match.'; msg.className = 'text-xs text-red-400'; }
+      return;
+    }
+    if (btn) btn.disabled = true;
+    try {
+      const r = await fetch('/api/student/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword, newPassword })
+      });
+      const d = await r.json();
+      if (!d.success) throw new Error(d.error || 'Failed to update password');
+      if (msg) { msg.textContent = 'Password updated successfully!'; msg.className = 'text-xs text-emerald-400 font-semibold'; }
+      document.getElementById('sap-pw-curr').value = '';
+      document.getElementById('sap-pw-new').value = '';
+      document.getElementById('sap-pw-confirm').value = '';
+    } catch (e) {
+      if (msg) { msg.textContent = e.message; msg.className = 'text-xs text-red-400'; }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
 }
 
 async function refreshStudentAnnouncementsBadge() {
