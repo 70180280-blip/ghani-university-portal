@@ -5,6 +5,7 @@
 
 const db = require('../db/pool');
 const { extractBatchKey } = require('../utils/batch');
+const { publishNotification } = require('./notificationsController');
 
 let announcementsTableEnsured = false;
 
@@ -102,6 +103,14 @@ async function createAdminAnnouncement(req, res) {
         postedBy
       ]
     );
+
+    await publishNotification({
+      targetBatch: cleanBatch,
+      type: 'announcement',
+      title: `Announcement: ${String(title).trim()}`,
+      body: String(message).trim().slice(0, 220),
+      url: '/'
+    });
 
     return res.json({ success: true, id: result.insertId || null });
   } catch (err) {

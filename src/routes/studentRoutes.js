@@ -9,6 +9,7 @@ const studentPortalController = require('../controllers/studentPortalController'
 const studentAiController = require('../controllers/studentAiController');
 const supportMessagesController = require('../controllers/supportMessagesController');
 const announcementsController = require('../controllers/announcementsController');
+const notificationsController = require('../controllers/notificationsController');
 const { requireStudentAuth, loginRateLimiter, aiRateLimiter } = require('../middleware/auth');
 
 // Public auth endpoints
@@ -41,6 +42,12 @@ router.post('/messages', supportMessagesController.sendStudentMessage);
 
 // Official University Announcements
 router.get('/announcements', announcementsController.getStudentAnnouncements);
+
+// Student Notifications & Web Push
+router.get('/notifications/vapid-key', notificationsController.getVapidPublicKey);
+router.post('/notifications/subscribe', notificationsController.subscribePush);
+router.get('/notifications', notificationsController.getStudentNotifications);
+router.post('/notifications/read', notificationsController.markNotificationsRead);
 
 // Protected AI endpoints (with rate limiting)
 router.post('/ai/chat', aiRateLimiter, studentAiController.chat);

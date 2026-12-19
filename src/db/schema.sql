@@ -296,4 +296,33 @@ CREATE TABLE IF NOT EXISTS announcements (
   INDEX idx_ann_created (created_at)
 );
 
+CREATE TABLE IF NOT EXISTS student_notifications (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  student_id INT NULL,
+  target_batch VARCHAR(32) NULL,
+  type VARCHAR(32) NOT NULL DEFAULT 'general',
+  title VARCHAR(255) NOT NULL,
+  body TEXT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_sn_student (student_id, created_at),
+  INDEX idx_sn_batch (target_batch, created_at)
+);
+
+CREATE TABLE IF NOT EXISTS student_notification_reads (
+  student_id INT PRIMARY KEY,
+  last_read_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  student_id INT NOT NULL,
+  batch VARCHAR(32) NULL,
+  endpoint TEXT NOT NULL,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_ps_student (student_id),
+  INDEX idx_ps_batch (batch)
+);
+
 

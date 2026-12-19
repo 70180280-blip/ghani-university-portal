@@ -314,3 +314,32 @@ CREATE TABLE IF NOT EXISTS announcements (
 );
 CREATE INDEX IF NOT EXISTS idx_ann_batch ON announcements (target_batch);
 CREATE INDEX IF NOT EXISTS idx_ann_created ON announcements (created_at);
+
+CREATE TABLE IF NOT EXISTS student_notifications (
+  id SERIAL PRIMARY KEY,
+  student_id INT NULL,
+  target_batch VARCHAR(32) NULL,
+  type VARCHAR(32) NOT NULL DEFAULT 'general',
+  title VARCHAR(255) NOT NULL,
+  body TEXT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_sn_student ON student_notifications (student_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_sn_batch ON student_notifications (target_batch, created_at);
+
+CREATE TABLE IF NOT EXISTS student_notification_reads (
+  student_id INT PRIMARY KEY,
+  last_read_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id SERIAL PRIMARY KEY,
+  student_id INT NOT NULL,
+  batch VARCHAR(32) NULL,
+  endpoint TEXT NOT NULL,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_ps_student ON push_subscriptions (student_id);
+CREATE INDEX IF NOT EXISTS idx_ps_batch ON push_subscriptions (batch);

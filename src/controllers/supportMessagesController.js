@@ -4,6 +4,7 @@
 
 const db = require('../db/pool');
 const { extractBatchKey } = require('../utils/batch');
+const { publishNotification } = require('./notificationsController');
 
 async function getSessionStudent(req) {
   const sid =
@@ -217,6 +218,15 @@ async function replyAdminMessage(req, res) {
         msgText.slice(0, 2000)
       ]
     );
+
+    await publishNotification({
+      studentId: stu.id,
+      targetBatch: extractBatchKey(stu.batch) || null,
+      type: 'message',
+      title: 'New Reply from Administration',
+      body: msgText.slice(0, 160),
+      url: '/'
+    });
 
     return res.json({ success: true, id: result.insertId || null });
   } catch (err) {

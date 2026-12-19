@@ -90,6 +90,10 @@ window.openView = function (viewName) {
       title.innerText = 'Official University Announcements';
       loadAnnouncementsView(body);
       break;
+    case 'notifications':
+      title.innerText = 'Notifications & Alerts';
+      loadNotificationsView(body);
+      break;
     default:
       window.closeViewModal();
   }
@@ -378,6 +382,7 @@ function showPortalApp() {
 }
 
 async function loadDashboard() {
+  if (typeof refreshStudentNotificationsBadge === 'function') refreshStudentNotificationsBadge();
   try {
     const res = await fetch('/api/student/dashboard', { cache: 'no-store' });
     const data = await res.json();
@@ -2046,10 +2051,200 @@ if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', () => {
     setTimeout(refreshStudentUnreadBadge, 1200);
     setTimeout(refreshStudentAnnouncementsBadge, 1300);
+    setTimeout(initStudentNotificationsAndPush, 1400);
   });
 } else {
   setTimeout(refreshStudentUnreadBadge, 1200);
   setTimeout(refreshStudentAnnouncementsBadge, 1300);
+  setTimeout(initStudentNotificationsAndPush, 1400);
+}
+
+let lastKnownNotifIds = new Set();
+let notifPollInitialized = false;
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+window.enableDesktopPushNotifications = async function (showAlert = true) {
+  try {
+    if (!('Notification' in window) || !('serviceWorker' in navigator)) {
+      if (showAlert) alert('Desktop notifications are not supported in this browser.');
+      return false;
+    }
+
+    let perm = Notification.permission;
+    if (perm === 'default') {
+      perm = await Notification.requestPermission();
+    }
+    if (perm !== 'granted') {
+      if (showAlert) alert('Please allow notifications in your browser settings to receive desktop alerts.');
+      return false;
+    }
+
+    const reg = await navigator.serviceWorker.register('/sw.js');
+    await navigator.serviceWorker.ready;
+
+    if ('PushManager' in window) {
+      const keyRes = await fetch('/api/student/notifications/vapid-key', { cache: 'no-store' });
+      const keyData = await keyRes.json();
+      if (keyData && keyData.success && keyData.publicKey) {
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) {
+          sub = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(keyData.publicKey)
+          });
+        }
+        await fetch('/api/student/notifications/subscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ subscription: sub })
+        });
+      }
+    }
+
+    const btn = document.getElementById('enable-desktop-notif-btn');
+    if (btn) {
+      btn.textContent = 'Desktop Alerts Enabled';
+      btn.disabled = true;
+      btn.className = 'px-3 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[11px] font-semibold';
+    }
+    return true;
+  } catch (err) {
+    console.warn('[Push] Enable warning:', err.message);
+    return false;
+  }
+};
+
+async function refreshStudentNotificationsBadge() {
+  try {
+    const res = await fetch('/api/student/notifications', { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data || !data.success) return;
+
+    const badge = document.getElementById('student-notif-badge');
+    const unread = Number(data.unreadCount || 0);
+    if (badge) {
+      badge.textContent = String(unread);
+      badge.classList.toggle('hidden', unread <= 0);
+    }
+
+    const list = data.notifications || [];
+    if (notifPollInitialized) {
+      for (const n of list) {
+        if (!lastKnownNotifIds.has(n.id)) {
+          // Fallback native desktop notification if tab is open
+          if ('Notification' in window && Notification.permission === 'granted' && !('PushManager' in window)) {
+            new Notification(n.title, { body: n.body, icon: '/images/logo.png?v=20261218_hub' });
+          }
+        }
+      }
+    }
+    lastKnownNotifIds = new Set(list.map(n => n.id));
+    notifPollInitialized = true;
+  } catch (_) {}
+}
+
+let notifInitDone = false;
+async function initStudentNotificationsAndPush() {
+  await refreshStudentNotificationsBadge();
+  if (notifInitDone) return;
+  notifInitDone = true;
+  if ('serviceWorker' in navigator) {
+    try {
+      await navigator.serviceWorker.register('/sw.js');
+      if ('Notification' in window && Notification.permission === 'granted') {
+        window.enableDesktopPushNotifications(false);
+      }
+    } catch (_) {}
+  }
+  setInterval(refreshStudentNotificationsBadge, 30000);
+}
+
+async function loadNotificationsView(container) {
+  try {
+    const res = await fetch('/api/student/notifications', { cache: 'no-store' });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'Failed to load notifications');
+
+    const list = data.notifications || [];
+    const pushSupported = 'Notification' in window && 'serviceWorker' in navigator;
+    const permGranted = pushSupported && Notification.permission === 'granted';
+
+    const controlsHtml = `
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">
+        <div class="flex items-center gap-2">
+          <span class="text-xs text-slate-400">Total: <strong class="text-white">${list.length}</strong></span>
+          ${Number(data.unreadCount || 0) > 0 ? `<span class="px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-500/40 text-[10px] font-bold">${data.unreadCount} Unread</span>` : ''}
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          ${pushSupported ? `
+            <button id="enable-desktop-notif-btn" type="button" onclick="window.enableDesktopPushNotifications(true)" ${permGranted ? 'disabled' : ''} class="px-3 py-1 rounded-lg text-[11px] font-semibold ${permGranted ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-[#C89028] hover:bg-[#B88010] text-[#003050] cursor-pointer'}">
+              ${permGranted ? 'Desktop Alerts Enabled' : 'Enable Desktop Alerts'}
+            </button>
+          ` : ''}
+          <button type="button" onclick="window.markAllStudentNotificationsRead()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 text-[11px] font-semibold">Mark All Read</button>
+          <button type="button" onclick="openView('notifications')" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[11px] font-semibold">Refresh</button>
+        </div>
+      </div>
+    `;
+
+    if (list.length === 0) {
+      container.innerHTML = `
+        <div class="space-y-4">
+          ${controlsHtml}
+          <div class="p-8 text-center text-slate-400 space-y-2">
+            <p class="text-sm font-semibold text-slate-200">No Notifications Yet</p>
+            <p class="text-xs">You will receive notifications here and on your computer whenever new announcements, results, attendance, or admin replies are posted.</p>
+          </div>
+        </div>
+      `;
+    } else {
+      container.innerHTML = `
+        <div class="space-y-3">
+          ${controlsHtml}
+          <div class="space-y-2.5 max-h-[55vh] overflow-y-auto pr-1">
+            ${list.map(n => {
+              const dateStr = n.created_at ? new Date(n.created_at).toLocaleString() : '';
+              return `
+                <div class="p-3.5 rounded-xl bg-slate-800/50 border border-slate-700 space-y-1">
+                  <div class="flex flex-wrap justify-between items-center gap-2">
+                    <h4 class="text-xs font-bold text-white">${escapeHtml(n.title)}</h4>
+                    ${dateStr ? `<span class="text-[10px] text-slate-400">${escapeHtml(dateStr)}</span>` : ''}
+                  </div>
+                  <p class="text-xs text-slate-300 leading-relaxed whitespace-pre-wrap">${escapeHtml(n.body)}</p>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // Automatically mark as read when opened
+    await fetch('/api/student/notifications/read', { method: 'POST' });
+    const badge = document.getElementById('student-notif-badge');
+    if (badge) {
+      badge.textContent = '0';
+      badge.classList.add('hidden');
+    }
+
+    window.markAllStudentNotificationsRead = async function () {
+      await fetch('/api/student/notifications/read', { method: 'POST' });
+      openView('notifications');
+    };
+  } catch (err) {
+    container.innerHTML = `<div class="p-6 text-red-400 text-xs">Failed to load notifications: ${escapeHtml(err.message)}</div>`;
+  }
 }
 
 async function refreshStudentAnnouncementsBadge() {

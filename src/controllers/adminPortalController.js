@@ -965,6 +965,31 @@ async function confirmUpload(req, res) {
 
     await logAdminAction(adminUser, 'CONFIRM_UPLOAD', 'uploads', uploadId, `Confirmed upload #${uploadId}: ${savedCount} records committed to database`, req.ip);
 
+    // Dispatch in-portal & desktop Web Push notifications to target batch or all students
+    try {
+      const { publishNotification } = require('./notificationsController');
+      const typeLabels = {
+        results: ['New Results Published', 'Your semester results / marks have been updated on the portal.'],
+        marks: ['New Results Published', 'Your semester results / marks have been updated on the portal.'],
+        attendance: ['Attendance Updated', 'Your attendance report has been updated by the Administration.'],
+        hall_slips: ['Exam Admit Cards Released', 'Examination hall slips are now available on your portal.'],
+        timetable: ['Weekly Timetable Updated', 'A new weekly lecture timetable has been published.'],
+        exam_schedule: ['Exam Schedule Updated', 'New examination dates have been published on the portal.'],
+        academic_calendar: ['Academic Calendar Updated', 'The official academic calendar has been updated.']
+      };
+      const [notifTitle, notifBody] = typeLabels[type] || [
+        'Academic Portal Updated',
+        `New ${String(type || 'academic').replace(/_/g, ' ')} records have been published.`
+      ];
+      await publishNotification({
+        targetBatch: finalUploadBatch || null,
+        type: type || 'upload',
+        title: notifTitle,
+        body: notifBody,
+        url: '/'
+      });
+    } catch (_) {}
+
     return res.json({
       success: true,
       savedCount,
