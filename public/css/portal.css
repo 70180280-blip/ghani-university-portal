@@ -1093,6 +1093,165 @@ html.light #admin-login-view button[type="submit"]:hover {
   background: #262626 !important;
 }
 
+/* ========================================================================== */
+/* ADDITIONAL SAP FIORI APPEARANCE THEMES (BELIZE, HORIZON, QUARTZ, HC)       */
+/* ========================================================================== */
+
+/* 1. SAP Belize (Soft Sky Blue Light) */
+html[data-sap-theme="belize"] body {
+  background: linear-gradient(180deg, #dce8f4 0%, #eef4fa 100%) !important;
+  color: #1c2d3d !important;
+}
+html[data-sap-theme="belize"] .fiori-shell {
+  background: #eff4f9 !important;
+  border-bottom: 1px solid #bfd2e6 !important;
+}
+html[data-sap-theme="belize"] .fiori-tile,
+html[data-sap-theme="belize"] #admin-dashboard-view .bg-slate-900 {
+  background: #ffffff !important;
+  border-color: #c5d5e5 !important;
+}
+html[data-sap-theme="belize"] .fiori-tile::before {
+  background: #0a6ed1 !important;
+}
+html[data-sap-theme="belize"] .fiori-tile p[id$="-count"],
+html[data-sap-theme="belize"] .fiori-tile p.text-xl.font-bold {
+  color: #0a6ed1 !important;
+}
+html[data-sap-theme="belize"] .gu-hero-banner,
+html[data-sap-theme="belize"] #portal-section .rounded-2xl.bg-gradient-to-r {
+  background: linear-gradient(135deg, #2f557b 0%, #3f6d9b 100%) !important;
+  border-color: #79a7d3 !important;
+}
+html[data-sap-theme="belize"] .gu-hero-banner h2,
+html[data-sap-theme="belize"] .gu-hero-banner .text-white,
+html[data-sap-theme="belize"] .gu-hero-banner p,
+html[data-sap-theme="belize"] #portal-section .rounded-2xl.bg-gradient-to-r h2,
+html[data-sap-theme="belize"] #portal-section .rounded-2xl.bg-gradient-to-r .text-white,
+html[data-sap-theme="belize"] #portal-section .rounded-2xl.bg-gradient-to-r p {
+  color: #ffffff !important;
+}
+
+/* 2. SAP Belize Deep (Deep Ocean Blue Dark) */
+html[data-sap-theme="belize-deep"] body {
+  background: linear-gradient(180deg, #1b3147 0%, #24405c 100%) !important;
+  color: #f3f7fa !important;
+}
+html[data-sap-theme="belize-deep"] .fiori-shell {
+  background: #172a3d !important;
+  border-bottom: 1px solid #3c6082 !important;
+}
+html[data-sap-theme="belize-deep"] .fiori-tile,
+html[data-sap-theme="belize-deep"] #admin-dashboard-view .bg-slate-900,
+html[data-sap-theme="belize-deep"] #view-modal-container > div {
+  background: #223b54 !important;
+  border-color: #3c6082 !important;
+}
+html[data-sap-theme="belize-deep"] .fiori-tile::before {
+  background: #58a6ff !important;
+}
+html[data-sap-theme="belize-deep"] .fiori-tile p[id$="-count"],
+html[data-sap-theme="belize-deep"] .fiori-tile p.text-xl.font-bold {
+  color: #8cc4ff !important;
+}
+html[data-sap-theme="belize-deep"] .gu-hero-banner,
+html[data-sap-theme="belize-deep"] #portal-section .rounded-2xl.bg-gradient-to-r {
+  background: linear-gradient(135deg, #16283a 0%, #2a4c6e 100%) !important;
+  border-color: #4f79a3 !important;
+}
+
+/* 3. SAP Horizon (Modern Slate-Blue Light) */
+html[data-sap-theme="horizon"] body {
+  background: #f5f6f7 !important;
+  color: #1d2d3e !important;
+}
+html[data-sap-theme="horizon"] .fiori-shell {
+  background: #ffffff !important;
+  border-bottom: 1px solid #d9e0e6 !important;
+}
+html[data-sap-theme="horizon"] .fiori-tile,
+html[data-sap-theme="horizon"] #admin-dashboard-view .bg-slate-900 {
+  background: #ffffff !important;
+  border-color: #dde3ea !important;
+  border-radius: 16px !important;
+}
+html[data-sap-theme="horizon"] .fiori-tile::before {
+  background: #0070f2 !important;
+}
+html[data-sap-theme="horizon"] .fiori-tile p[id$="-count"],
+html[data-sap-theme="horizon"] .fiori-tile p.text-xl.font-bold {
+  color: #0070f2 !important;
+}
+html[data-sap-theme="horizon"] .gu-hero-banner,
+html[data-sap-theme="horizon"] #portal-section .rounded-2xl.bg-gradient-to-r {
+  background: linear-gradient(135deg, #ebf3fc 0%, #ffffff 100%) !important;
+  border-color: #bdd6f2 !important;
+}
+
+/* 4. SAP Quartz (Classic Clean Neutral Gray-White) */
+html[data-sap-theme="quartz"] body {
+  background: #f2f3f5 !important;
+  color: #32363a !important;
+}
+html[data-sap-theme="quartz"] .fiori-shell {
+  background: #354a5f !important;
+  border-bottom: 1px solid #263645 !important;
+}
+html[data-sap-theme="quartz"] .fiori-shell h1,
+html[data-sap-theme="quartz"] .fiori-shell #nav-student-name,
+html[data-sap-theme="quartz"] .fiori-shell #theme-toggle-btn,
+html[data-sap-theme="quartz"] .fiori-shell #student-notif-btn,
+html[data-sap-theme="quartz"] .fiori-shell #settings-btn {
+  color: #ffffff !important;
+}
+html[data-sap-theme="quartz"] .fiori-shell #theme-toggle-btn,
+html[data-sap-theme="quartz"] .fiori-shell #student-notif-btn,
+html[data-sap-theme="quartz"] .fiori-shell #settings-btn {
+  background-color: rgba(255, 255, 255, 0.14) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+}
+html[data-sap-theme="quartz"] .fiori-tile::before {
+  background: #0854a0 !important;
+}
+html[data-sap-theme="quartz"] .fiori-tile p[id$="-count"],
+html[data-sap-theme="quartz"] .fiori-tile p.text-xl.font-bold {
+  color: #0854a0 !important;
+}
+
+/* 5. SAP Horizon High Contrast & 6. SAP Quartz High Contrast */
+html[data-sap-theme="horizon-hc"] .fiori-tile,
+html[data-sap-theme="quartz-hc"] .fiori-tile {
+  border: 2px solid #ffffff !important;
+}
+html[data-sap-theme="horizon-hc"] .fiori-tile::before {
+  background: #78b9ff !important;
+}
+html[data-sap-theme="quartz-hc"] .fiori-tile::before {
+  background: #f5b642 !important;
+}
+
+/* Light-mode Settings modal contrast */
+html.light #gu-settings-modal > div {
+  background: #ffffff !important;
+  border-color: #d4d4d4 !important;
+}
+html.light #gu-settings-modal h3 {
+  color: #111111 !important;
+}
+html.light #gu-settings-modal .bg-slate-950\/40 {
+  background: #f5f5f5 !important;
+  border-color: #e5e5e5 !important;
+}
+html.light #gu-theme-list button:not(.border-\[\#0a6ed1\]) {
+  color: #111111 !important;
+}
+html.light #gu-theme-list button:not(.border-\[\#0a6ed1\]):hover {
+  background: #f5f5f5 !important;
+}
+html.light #gu-theme-list button.border-\[\#0a6ed1\] {
+  color: #0a6ed1 !important;
+}
+
 @media print {
   body {
     background: #FFFFFF !important;
