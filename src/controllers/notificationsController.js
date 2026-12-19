@@ -51,10 +51,14 @@ async function ensureNotificationTables() {
     `);
     await db.query(`
       CREATE TABLE IF NOT EXISTS student_notification_reads (
-        student_id INT PRIMARY KEY,
+        id SERIAL PRIMARY KEY,
+        student_id INT NOT NULL UNIQUE,
         last_read_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
     `);
+    try {
+      await db.query('ALTER TABLE student_notification_reads ADD COLUMN IF NOT EXISTS id SERIAL');
+    } catch (_) {}
     await db.query(`
       CREATE TABLE IF NOT EXISTS push_subscriptions (
         id SERIAL PRIMARY KEY,
