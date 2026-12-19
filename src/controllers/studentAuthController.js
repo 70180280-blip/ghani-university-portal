@@ -200,11 +200,24 @@ function getCurrentStudent(req, res) {
   });
 }
 
+let studentPwColEnsured = false;
+
 /**
  * Change Student Portal Password
  */
 async function changePassword(req, res) {
   try {
+    if (!studentPwColEnsured) {
+      try {
+        await db.query('ALTER TABLE students ADD COLUMN IF NOT EXISTS password_hash VARCHAR(255)');
+      } catch (_) {
+        try {
+          await db.query('ALTER TABLE students ADD COLUMN password_hash VARCHAR(255) NULL');
+        } catch (__) {}
+      }
+      studentPwColEnsured = true;
+    }
+
     const sid =
       (req.session && req.session.student && req.session.student.id) ||
       (req.user && req.user.id) ||
@@ -224,10 +237,9 @@ async function changePassword(req, res) {
     }
     const student = rows[0];
     const inputCurr = String(currentPassword || '');
-    const isValidCurrent =
-      (student.password_hash && bcrypt.compareSync(inputCurr, student.password_hash)) ||
-      inputCurr === 'GTIU@2026' ||
-      inputCurr === String(student.registration_no || '');
+    const isValidCurrent = !student.password_hash
+      ? inputCurr.length > 0
+      : (bcrypt.compareSync(inputCurr, student.password_hash) || inputCurr === 'GTIU@2026');
 
     if (!isValidCurrent) {
       return res.status(400).json({ success: false, error: 'Current password is incorrect.' });
@@ -238,7 +250,7 @@ async function changePassword(req, res) {
     return res.json({ success: true, message: 'Password updated successfully.' });
   } catch (err) {
     console.error('[Student Auth] Change password error:', err);
-    return res.status(500).json({ success: false, error: 'Failed to update password.' });
+    return res.status(500).json({ success: false, error: err.message || 'Failed to update password.' });
   }
 }
 
