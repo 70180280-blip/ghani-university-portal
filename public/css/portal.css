@@ -808,6 +808,291 @@ table th.text-right, table td.text-right {
   min-width: 115px;
 }
 
+/* ========================================================================== */
+/* SIMPLE MONOCHROME THEME OVERRIDE: BLACK (DARK MODE) & WHITE (LIGHT MODE)   */
+/* ========================================================================== */
+
+html.dark {
+  --bg-main: #000000;
+  --bg-card: #111111;
+  --bg-card-hover: #1a1a1a;
+  --bg-inset: #0a0a0a;
+  --border-color: #262626;
+  --text-main: #ffffff;
+  --text-muted: #a3a3a3;
+  --tile-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.85);
+}
+
+html.dark body {
+  background-color: #000000 !important;
+  background-image: none !important;
+  color: #ffffff !important;
+}
+
+html.dark .fiori-shell {
+  background: #0a0a0a !important;
+  border-bottom: 1px solid #262626 !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.75) !important;
+}
+
+html.dark .gu-hero-banner,
+html.dark #portal-section .rounded-2xl.bg-gradient-to-r {
+  background: #111111 !important;
+  border: 1px solid #262626 !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7) !important;
+}
+
+html.dark .gu-hero-banner .gu-toolbar-btn {
+  background-color: #171717 !important;
+  border-color: #333333 !important;
+  color: #ffffff !important;
+}
+
+html.dark .gu-hero-banner .gu-toolbar-btn:hover {
+  background-color: #262626 !important;
+  border-color: #525252 !important;
+}
+
+html.dark #portal-section .rounded-2xl.bg-gradient-to-r .bg-\[\#04101E\]\/80,
+html.dark #portal-section .rounded-2xl.bg-gradient-to-r .bg-slate-800\/80 {
+  background-color: #0a0a0a !important;
+  border-color: #333333 !important;
+}
+
+html.dark .fiori-tile {
+  background: #111111 !important;
+  border: 1px solid #262626 !important;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.75) !important;
+}
+
+html.dark .fiori-tile:hover {
+  background: #171717 !important;
+  border-color: #525252 !important;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.85) !important;
+}
+
+html.dark .fiori-tile::before,
+html.dark #login-section .bg-slate-900\/95::before,
+html.dark #login-section .bg-slate-900\/90::before,
+html.dark #admin-login-view .bg-slate-900\/90::before,
+html.dark #admin-login-view .bg-slate-900::before {
+  background: #404040 !important;
+}
+
+html.dark .fiori-tile p[id$="-count"],
+html.dark .fiori-tile p.text-xl.font-bold {
+  color: #ffffff !important;
+}
+
+html.dark .fiori-tile .p-2.rounded-lg {
+  background-color: #1f1f1f !important;
+  color: #ffffff !important;
+  border-color: #333333 !important;
+}
+
+html.dark .fiori-section-header::after {
+  background: #262626 !important;
+}
+
+html.dark #login-section .bg-slate-900\/95,
+html.dark #login-section .bg-slate-900\/90,
+html.dark #admin-login-view .bg-slate-900\/90,
+html.dark #admin-login-view .bg-slate-900,
+html.dark #admin-dashboard-view .bg-slate-900,
+html.dark #view-modal-container > div,
+html.dark #student-edit-modal > div,
+html.dark #preview-edit-modal > div {
+  background: #111111 !important;
+  border-color: #262626 !important;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.85) !important;
+}
+
+html.dark #admin-dashboard-view .bg-slate-800\/60,
+html.dark #admin-dashboard-view .bg-slate-800\/50,
+html.dark #admin-dashboard-view .bg-slate-800\/40,
+html.dark #admin-dashboard-view .bg-slate-800\/80,
+html.dark #admin-dashboard-view .bg-slate-800,
+html.dark #view-modal-container .bg-slate-800\/80,
+html.dark #view-modal-container .bg-slate-800\/50,
+html.dark #view-modal-container .bg-slate-800\/40,
+html.dark #view-modal-container .bg-slate-800,
+html.dark #preview-edit-modal .bg-slate-800\/60 {
+  background-color: #171717 !important;
+  border-color: #2e2e2e !important;
+}
+
+html.dark #admin-dashboard-view thead,
+html.dark #admin-dashboard-view .bg-slate-950,
+html.dark #view-modal-container .bg-slate-950,
+html.dark #view-modal-container .bg-slate-950\/70 {
+  background: #0a0a0a !important;
+  color: #ffffff !important;
+}
+
+html.dark #login-section input,
+html.dark #admin-login-view input,
+html.dark #admin-dashboard-view input:not([type="file"]),
+html.dark #admin-dashboard-view select,
+html.dark #admin-dashboard-view textarea,
+html.dark #student-edit-modal input,
+html.dark #student-edit-modal select,
+html.dark #preview-edit-modal input,
+html.dark #preview-edit-modal select,
+html.dark #view-modal-container input,
+html.dark #view-modal-container select,
+html.dark #view-modal-container textarea {
+  background-color: #0a0a0a !important;
+  border-color: #333333 !important;
+  color: #ffffff !important;
+}
+
+html.dark #login-section input:focus,
+html.dark #admin-login-view input:focus,
+html.dark #admin-dashboard-view input:focus,
+html.dark #admin-dashboard-view select:focus,
+html.dark #view-modal-container input:focus,
+html.dark #view-modal-container select:focus {
+  background-color: #000000 !important;
+  border-color: #ffffff !important;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.15) !important;
+}
+
+html.dark #login-section button[type="submit"],
+html.dark #admin-login-view button[type="submit"] {
+  background: #ffffff !important;
+  color: #000000 !important;
+  border-color: #ffffff !important;
+}
+
+html.dark #login-section button[type="submit"]:hover,
+html.dark #admin-login-view button[type="submit"]:hover {
+  background: #e5e5e5 !important;
+}
+
+/* LIGHT MODE: PURE SIMPLE WHITE */
+html.light {
+  --bg-main: #ffffff;
+  --bg-card: #ffffff;
+  --bg-card-hover: #f5f5f5;
+  --bg-inset: #f5f5f5;
+  --border-color: #e5e5e5;
+  --text-main: #111111;
+  --text-muted: #525252;
+  --tile-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.08);
+}
+
+html.light body {
+  background-color: #ffffff !important;
+  background-image: none !important;
+  color: #111111 !important;
+}
+
+html.light .fiori-shell {
+  background: #ffffff !important;
+  color: #111111 !important;
+  border-bottom: 1px solid #e5e5e5 !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05) !important;
+}
+
+html.light .fiori-shell h1,
+html.light .fiori-shell #nav-student-name,
+html.light .fiori-shell #theme-toggle-btn,
+html.light .fiori-shell #student-notif-btn {
+  color: #111111 !important;
+}
+
+html.light .fiori-shell #theme-toggle-btn,
+html.light .fiori-shell #student-notif-btn {
+  background-color: #f5f5f5 !important;
+  border: 1px solid #e5e5e5 !important;
+}
+
+html.light .gu-hero-banner,
+html.light #portal-section .rounded-2xl.bg-gradient-to-r {
+  background: #fafafa !important;
+  border: 1px solid #e5e5e5 !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.05) !important;
+}
+
+html.light .gu-hero-banner h2,
+html.light .gu-hero-banner .text-white,
+html.light #portal-section .rounded-2xl.bg-gradient-to-r h2,
+html.light #portal-section .rounded-2xl.bg-gradient-to-r .text-white {
+  color: #111111 !important;
+}
+
+html.light .gu-hero-banner p,
+html.light .gu-hero-banner .text-slate-300,
+html.light #portal-section .rounded-2xl.bg-gradient-to-r p,
+html.light #portal-section .rounded-2xl.bg-gradient-to-r .text-slate-300,
+html.light #portal-section .rounded-2xl.bg-gradient-to-r .text-slate-400 {
+  color: #404040 !important;
+}
+
+html.light .gu-hero-banner .gu-toolbar-btn {
+  background-color: #ffffff !important;
+  border-color: #d4d4d4 !important;
+  color: #111111 !important;
+}
+
+html.light .gu-hero-banner .gu-toolbar-btn:hover {
+  background-color: #f5f5f5 !important;
+  border-color: #111111 !important;
+}
+
+html.light #portal-section .rounded-2xl.bg-gradient-to-r .bg-\[\#04101E\]\/80,
+html.light #portal-section .rounded-2xl.bg-gradient-to-r .bg-slate-800\/80 {
+  background-color: #ffffff !important;
+  border-color: #d4d4d4 !important;
+}
+
+html.light .fiori-tile {
+  background: #ffffff !important;
+  border: 1px solid #e5e5e5 !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05) !important;
+}
+
+html.light .fiori-tile:hover {
+  background: #fafafa !important;
+  border-color: #111111 !important;
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.08) !important;
+}
+
+html.light .fiori-tile::before,
+html.light #login-section .bg-slate-900\/95::before,
+html.light #login-section .bg-slate-900\/90::before,
+html.light #admin-login-view .bg-slate-900\/90::before,
+html.light #admin-login-view .bg-slate-900::before {
+  background: #111111 !important;
+}
+
+html.light .fiori-tile p[id$="-count"],
+html.light .fiori-tile p.text-xl.font-bold {
+  color: #111111 !important;
+}
+
+html.light .fiori-tile .p-2.rounded-lg {
+  background-color: #f5f5f5 !important;
+  color: #111111 !important;
+  border-color: #e5e5e5 !important;
+}
+
+html.light .fiori-section-header::after {
+  background: #e5e5e5 !important;
+}
+
+html.light #login-section button[type="submit"],
+html.light #admin-login-view button[type="submit"] {
+  background: #111111 !important;
+  color: #ffffff !important;
+  border-color: #111111 !important;
+}
+
+html.light #login-section button[type="submit"]:hover,
+html.light #admin-login-view button[type="submit"]:hover {
+  background: #262626 !important;
+}
+
 @media print {
   body {
     background: #FFFFFF !important;

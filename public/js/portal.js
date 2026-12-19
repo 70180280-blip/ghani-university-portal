@@ -612,13 +612,13 @@ async function loadResultsView(container) {
                 <label class="block text-xs font-semibold text-slate-300 mb-1.5">Year: <span class="text-[#C89028] font-bold">*</span></label>
                 <select id="result-filter-year" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500 transition shadow-inner">
                   ${(() => {
-                    const maxYr = (window.GU_LIVE_TIME && window.GU_LIVE_TIME.getYear()) || new Date().getFullYear();
-                    const opts = [];
-                    for (let y = Math.max(maxYr, 2026); y >= 2022; y--) {
-                      opts.push(`<option value="${y}">${y}</option>`);
-                    }
-                    return opts.join('');
-                  })()}
+        const maxYr = (window.GU_LIVE_TIME && window.GU_LIVE_TIME.getYear()) || new Date().getFullYear();
+        const opts = [];
+        for (let y = Math.max(maxYr, 2026); y >= 2022; y--) {
+          opts.push(`<option value="${y}">${y}</option>`);
+        }
+        return opts.join('');
+      })()}
                 </select>
               </div>
               <div>
@@ -1292,12 +1292,12 @@ let currentTimetableState = {
   viewMode: 'cards'
 };
 
-window.setStudentTimetableDay = function(dayKey) {
+window.setStudentTimetableDay = function (dayKey) {
   currentTimetableState.selectedDay = dayKey || 'all';
   renderTimetableContent();
 };
 
-window.setStudentTimetableMode = function(mode) {
+window.setStudentTimetableMode = function (mode) {
   currentTimetableState.viewMode = mode === 'matrix' ? 'matrix' : 'cards';
   renderTimetableContent();
 };
@@ -1349,14 +1349,14 @@ function renderTimetableContent() {
             All Week (${data.weeklySchedule.length})
           </button>
           ${activeDays.map(([day, slots]) => {
-            const isToday = day === data.currentDay;
-            const isActive = selectedDay === day;
-            return `
+    const isToday = day === data.currentDay;
+    const isActive = selectedDay === day;
+    return `
               <button type="button" onclick="window.setStudentTimetableDay('${escapeHtml(day)}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border transition ${isActive ? 'bg-[#621E2B] text-white border-[#E6B956]/70' : 'bg-slate-800 text-slate-300 border-slate-700 hover:border-slate-500'}">
                 ${escapeHtml(day.slice(0, 3))}${isToday ? ' ★' : ''} (${slots.length})
               </button>
             `;
-          }).join('')}
+  }).join('')}
         </div>
       ` : ''}
   `;
@@ -1390,9 +1390,9 @@ function renderTimetableContent() {
               <tr>
                 <td class="py-3 px-3 font-bold text-[#E6B956] whitespace-nowrap">${escapeHtml(meta.label)}</td>
                 ${activeDays.map(([day, slots]) => {
-                  const hit = slots.find(s => `${s.start_time || ''}|${s.end_time || ''}` === tKey);
-                  if (!hit) return `<td class="py-3 px-3 text-slate-500 text-[11px] italic">Free / Self-Study</td>`;
-                  return `
+      const hit = slots.find(s => `${s.start_time || ''}|${s.end_time || ''}` === tKey);
+      if (!hit) return `<td class="py-3 px-3 text-slate-500 text-[11px] italic">Free / Self-Study</td>`;
+      return `
                     <td class="py-2.5 px-3">
                       <div class="p-2 rounded-lg bg-slate-900 border border-slate-700/70 space-y-0.5">
                         <div class="font-mono font-bold text-[#E6B956] text-[11px]">${escapeHtml(hit.course_code || '')}</div>
@@ -1402,7 +1402,7 @@ function renderTimetableContent() {
                       </div>
                     </td>
                   `;
-                }).join('')}
+    }).join('')}
               </tr>
             `).join('')}
           </tbody>
@@ -1413,10 +1413,10 @@ function renderTimetableContent() {
     html += `
       <div class="grid grid-cols-1 md:grid-cols-2 ${selectedDay === 'all' ? 'lg:grid-cols-3' : ''} gap-4 printable-document">
         ${visibleDays.length === 0
-          ? `<div class="col-span-full p-6 text-center text-slate-400 text-xs">No classes scheduled for ${escapeHtml(selectedDay)}.</div>`
-          : visibleDays.map(([day, slots]) => {
-              const isToday = day === data.currentDay;
-              return `
+        ? `<div class="col-span-full p-6 text-center text-slate-400 text-xs">No classes scheduled for ${escapeHtml(selectedDay)}.</div>`
+        : visibleDays.map(([day, slots]) => {
+          const isToday = day === data.currentDay;
+          return `
                 <div class="p-4 rounded-xl bg-slate-800/50 border ${isToday ? 'border-[#E6B956] shadow-lg' : 'border-slate-700'} space-y-3">
                   <div class="flex justify-between items-center pb-2 border-b border-slate-700/70">
                     <span class="text-sm font-black ${isToday ? 'text-[#E6B956]' : 'text-white'}">${escapeHtml(day)}${isToday ? ' (Today)' : ''}</span>
@@ -1424,10 +1424,10 @@ function renderTimetableContent() {
                   </div>
                   <div class="space-y-2.5">
                     ${slots.map(s => {
-                      const st = s.start_time ? formatSqlTime12h(s.start_time) : '';
-                      const en = s.end_time ? formatSqlTime12h(s.end_time) : '';
-                      const timeStr = st && en ? `${st} – ${en}` : (st || s.time_slot || 'TBA');
-                      return `
+            const st = s.start_time ? formatSqlTime12h(s.start_time) : '';
+            const en = s.end_time ? formatSqlTime12h(s.end_time) : '';
+            const timeStr = st && en ? `${st} – ${en}` : (st || s.time_slot || 'TBA');
+            return `
                         <div class="p-3 rounded-lg bg-slate-900 border border-slate-700/70 space-y-1 text-xs">
                           <div class="flex justify-between items-center gap-2">
                             <span class="font-mono font-bold text-[#E6B956]">${escapeHtml(s.course_code || '')}</span>
@@ -1440,11 +1440,11 @@ function renderTimetableContent() {
                           </div>
                         </div>
                       `;
-                    }).join('')}
+          }).join('')}
                   </div>
                 </div>
               `;
-            }).join('')}
+        }).join('')}
       </div>
     `;
   }
@@ -2062,7 +2062,7 @@ async function refreshStudentUnreadBadge() {
         badge.classList.add('hidden');
       }
     }
-  } catch (_) {}
+  } catch (_) { }
 }
 
 if (document.readyState === 'loading') {
@@ -2169,7 +2169,7 @@ async function refreshStudentNotificationsBadge() {
     }
     lastKnownNotifIds = new Set(list.map(n => n.id));
     notifPollInitialized = true;
-  } catch (_) {}
+  } catch (_) { }
 }
 
 let notifInitDone = false;
@@ -2183,7 +2183,7 @@ async function initStudentNotificationsAndPush() {
       if ('Notification' in window && Notification.permission === 'granted') {
         window.enableDesktopPushNotifications(false);
       }
-    } catch (_) {}
+    } catch (_) { }
   }
   setInterval(refreshStudentNotificationsBadge, 30000);
 }
@@ -2232,8 +2232,8 @@ async function loadNotificationsView(container) {
           ${controlsHtml}
           <div class="space-y-2.5 max-h-[55vh] overflow-y-auto pr-1">
             ${list.map(n => {
-              const dateStr = n.created_at ? new Date(n.created_at).toLocaleString() : '';
-              return `
+        const dateStr = n.created_at ? new Date(n.created_at).toLocaleString() : '';
+        return `
                 <div class="p-3.5 rounded-xl bg-slate-800/50 border border-slate-700 space-y-1">
                   <div class="flex flex-wrap justify-between items-center gap-2">
                     <h4 class="text-xs font-bold text-white">${escapeHtml(n.title)}</h4>
@@ -2242,7 +2242,7 @@ async function loadNotificationsView(container) {
                   <p class="text-xs text-slate-300 leading-relaxed whitespace-pre-wrap">${escapeHtml(n.body)}</p>
                 </div>
               `;
-            }).join('')}
+      }).join('')}
           </div>
         </div>
       `;
@@ -2250,8 +2250,8 @@ async function loadNotificationsView(container) {
 
     // Automatically mark BOTH notifications and announcements as read together
     await Promise.all([
-      fetch('/api/student/notifications/read', { method: 'POST' }).catch(() => {}),
-      fetch('/api/student/announcements/read', { method: 'POST' }).catch(() => {})
+      fetch('/api/student/notifications/read', { method: 'POST' }).catch(() => { }),
+      fetch('/api/student/announcements/read', { method: 'POST' }).catch(() => { })
     ]);
     const badge = document.getElementById('student-notif-badge');
     if (badge) {
@@ -2266,8 +2266,8 @@ async function loadNotificationsView(container) {
 
     window.markAllStudentNotificationsRead = async function () {
       await Promise.all([
-        fetch('/api/student/notifications/read', { method: 'POST' }).catch(() => {}),
-        fetch('/api/student/announcements/read', { method: 'POST' }).catch(() => {})
+        fetch('/api/student/notifications/read', { method: 'POST' }).catch(() => { }),
+        fetch('/api/student/announcements/read', { method: 'POST' }).catch(() => { })
       ]);
       openView('notifications');
     };
@@ -2298,7 +2298,7 @@ async function refreshStudentAnnouncementsBadge() {
         sub.textContent = list.length > 0 ? `Latest: ${list[0].title}` : 'View official Admin broadcasts';
       }
     }
-  } catch (_) {}
+  } catch (_) { }
 }
 
 async function loadAnnouncementsView(container) {
@@ -2308,8 +2308,8 @@ async function loadAnnouncementsView(container) {
     if (!data.success) throw new Error(data.error || 'Failed to load announcements');
 
     // Mark BOTH announcements and notifications as read together
-    fetch('/api/student/announcements/read', { method: 'POST' }).catch(() => {});
-    fetch('/api/student/notifications/read', { method: 'POST' }).catch(() => {});
+    fetch('/api/student/announcements/read', { method: 'POST' }).catch(() => { });
+    fetch('/api/student/notifications/read', { method: 'POST' }).catch(() => { });
     const badge = document.getElementById('tile-announcements-badge');
     if (badge) {
       badge.textContent = '0';
@@ -2339,8 +2339,8 @@ async function loadAnnouncementsView(container) {
           <button type="button" onclick="openView('announcements')" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 font-semibold">Refresh</button>
         </div>
         ${list.map(a => {
-          const dateStr = a.created_at ? new Date(a.created_at).toLocaleString() : '';
-          return `
+      const dateStr = a.created_at ? new Date(a.created_at).toLocaleString() : '';
+      return `
             <div class="p-4 rounded-xl bg-slate-800/50 border border-slate-700 space-y-2">
               <div class="flex flex-wrap justify-between items-center gap-2">
                 <h4 class="text-sm font-bold text-white">${escapeHtml(a.title)}</h4>
@@ -2349,7 +2349,7 @@ async function loadAnnouncementsView(container) {
               <p class="text-xs text-slate-200 leading-relaxed whitespace-pre-wrap">${escapeHtml(a.message)}</p>
             </div>
           `;
-        }).join('')}
+    }).join('')}
       </div>
     `;
   } catch (err) {
@@ -2374,9 +2374,9 @@ async function loadSupportMessagesView(container) {
            <p>If you have any questions or issues regarding your results, attendance, timetable, or academic records, please send a message to the Administration below.</p>
          </div>`
       : msgs.map(m => {
-          const isStudent = m.sender_role === 'student';
-          const timeStr = m.created_at ? new Date(m.created_at).toLocaleString() : '';
-          return `
+        const isStudent = m.sender_role === 'student';
+        const timeStr = m.created_at ? new Date(m.created_at).toLocaleString() : '';
+        return `
             <div class="flex ${isStudent ? 'justify-end' : 'justify-start'}">
               <div class="max-w-[82%] rounded-2xl px-4 py-2.5 text-xs shadow ${isStudent ? 'bg-[#0B4A78] text-white border border-sky-500/30 rounded-br-sm' : 'bg-slate-800 text-slate-100 border border-[#C89028]/50 rounded-bl-sm'}">
                 <div class="flex items-center justify-between gap-3 mb-1">
@@ -2387,7 +2387,7 @@ async function loadSupportMessagesView(container) {
               </div>
             </div>
           `;
-        }).join('');
+      }).join('');
 
     container.innerHTML = `
       <div class="space-y-4">
