@@ -67,8 +67,7 @@
   function getSavedTheme() {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved && SAP_THEMES.some((t) => t.id === saved)) return saved;
-    const legacy = localStorage.getItem('gtiu_theme') || 'dark';
-    return legacy === 'light' ? 'hc-white' : 'hc-black';
+    return 'belize-deep';
   }
 
   function applyTheme(themeId) {

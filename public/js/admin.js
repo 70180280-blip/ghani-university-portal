@@ -1473,10 +1473,12 @@ function showAdminLogin() {
   const dashView = document.getElementById('admin-dashboard-view');
   const navUser = document.getElementById('admin-nav-user');
   const logoutBtn = document.getElementById('admin-logout-btn');
+  const settingsBtn = document.getElementById('settings-btn');
   if (loginView) loginView.classList.remove('hidden');
   if (dashView) dashView.classList.add('hidden');
   if (navUser) navUser.classList.add('hidden');
   if (logoutBtn) logoutBtn.classList.add('hidden');
+  if (settingsBtn) settingsBtn.classList.add('hidden');
 }
 
 function showAdminDashboard() {
@@ -1484,6 +1486,7 @@ function showAdminDashboard() {
   const dashView = document.getElementById('admin-dashboard-view');
   const navUser = document.getElementById('admin-nav-user');
   const logoutBtn = document.getElementById('admin-logout-btn');
+  const settingsBtn = document.getElementById('settings-btn');
   if (loginView) loginView.classList.add('hidden');
   if (dashView) dashView.classList.remove('hidden');
   if (navUser) {
@@ -1491,6 +1494,7 @@ function showAdminDashboard() {
     navUser.innerText = currentAdmin?.username || 'Admin';
   }
   if (logoutBtn) logoutBtn.classList.remove('hidden');
+  if (settingsBtn) settingsBtn.classList.remove('hidden');
 
   // Load live DB status
   if (window.loadDbStatus) window.loadDbStatus();
