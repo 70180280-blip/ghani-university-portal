@@ -5,7 +5,6 @@
  * 2) Direct Desktop / OS Push Notifications (works even when portal is closed)
  */
 
-const webpush = require('web-push');
 const db = require('../db/pool');
 const { extractBatchKey } = require('../utils/batch');
 
@@ -16,14 +15,22 @@ const VAPID_PRIVATE_KEY =
   process.env.VAPID_PRIVATE_KEY ||
   'kivotMoXVJuTE64LxEfobM3sNt58PjWs4vwWILDZgqs';
 
-try {
-  webpush.setVapidDetails(
-    'mailto:admin@ghaniuniversity.edu.pk',
-    VAPID_PUBLIC_KEY,
-    VAPID_PRIVATE_KEY
-  );
-} catch (err) {
-  console.warn('[WebPush] VAPID setup warning:', err.message);
+let cachedWebPush = undefined;
+function getWebPush() {
+  if (cachedWebPush !== undefined) return cachedWebPush;
+  try {
+    const wp = require('web-push');
+    wp.setVapidDetails(
+      'mailto:admin@ghaniuniversity.edu.pk',
+      VAPID_PUBLIC_KEY,
+      VAPID_PRIVATE_KEY
+    );
+    cachedWebPush = wp;
+  } catch (err) {
+    console.warn('[WebPush] Lazy init warning:', err.message);
+    cachedWebPush = null;
+  }
+  return cachedWebPush;
 }
 
 let tablesEnsured = false;
@@ -107,7 +114,8 @@ async function publishNotification({ studentId = null, targetBatch = null, type 
       });
     }
 
-    if (subs.length > 0) {
+    const webpush = getWebPush();
+    if (webpush && subs.length > 0) {
       const payload = JSON.stringify({
         title: cleanTitle,
         body: cleanBody,
