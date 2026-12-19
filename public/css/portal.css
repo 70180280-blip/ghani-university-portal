@@ -1264,11 +1264,11 @@ html.light #gu-theme-list button.border-\[\#0a6ed1\] {
 /* Harmonized with the campus sunset photo & Ghani University Gold/Obsidian   */
 /* ========================================================================== */
 
-#login-section .bg-slate-900\/90,
-#admin-login-view .bg-slate-900\/90 {
+html.dark #login-section .bg-slate-900\/90,
+html.dark #admin-login-view .bg-slate-900\/90 {
   position: relative !important;
   overflow: hidden !important;
-  background: linear-gradient(155deg, rgba(16, 17, 29, 0.84) 0%, rgba(28, 16, 26, 0.86) 55%, rgba(14, 15, 24, 0.90) 100%) !important;
+  background: linear-gradient(155deg, rgba(16, 17, 29, 0.86) 0%, rgba(28, 16, 26, 0.88) 55%, rgba(14, 15, 24, 0.92) 100%) !important;
   border: 1px solid rgba(230, 185, 86, 0.55) !important;
   backdrop-filter: blur(18px) saturate(140%) !important;
   -webkit-backdrop-filter: blur(18px) saturate(140%) !important;
@@ -1277,74 +1277,123 @@ html.light #gu-theme-list button.border-\[\#0a6ed1\] {
     0 0 36px -10px rgba(230, 185, 86, 0.28) !important;
 }
 
-#login-section .bg-slate-900\/90::before,
-#admin-login-view .bg-slate-900\/90::before {
+html.light #login-section .bg-slate-900\/90,
+html.light #admin-login-view .bg-slate-900\/90 {
+  position: relative !important;
+  overflow: hidden !important;
+  background: rgba(255, 255, 255, 0.93) !important;
+  border: 1px solid rgba(200, 144, 40, 0.65) !important;
+  backdrop-filter: blur(18px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(140%) !important;
+  box-shadow:
+    0 25px 55px -12px rgba(0, 0, 0, 0.45),
+    0 0 30px -8px rgba(230, 185, 86, 0.30) !important;
+}
+
+html.dark #login-section .bg-slate-900\/90::before,
+html.dark #admin-login-view .bg-slate-900\/90::before,
+html.light #login-section .bg-slate-900\/90::before,
+html.light #admin-login-view .bg-slate-900\/90::before {
   content: '';
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  height: 3px;
+  height: 4px;
   background: linear-gradient(90deg, #621E2B 0%, #E6B956 50%, #D97706 100%) !important;
 }
 
-#login-section .bg-slate-900\/90 h2,
-#login-section .bg-slate-900\/90 h3,
-#admin-login-view .bg-slate-900\/90 h2 {
+html.dark #login-section .bg-slate-900\/90 h2,
+html.dark #login-section .bg-slate-900\/90 h3,
+html.dark #admin-login-view .bg-slate-900\/90 h2 {
   color: #FFFFFF !important;
   letter-spacing: 0.01em;
 }
 
-#login-section .bg-slate-900\/90 > div:first-child p,
-#admin-login-view .bg-slate-900\/90 > div:first-child p {
+html.light #login-section .bg-slate-900\/90 h2,
+html.light #login-section .bg-slate-900\/90 h3,
+html.light #admin-login-view .bg-slate-900\/90 h2 {
+  color: #111827 !important;
+  letter-spacing: 0.01em;
+}
+
+html.dark #login-section .bg-slate-900\/90 > div:first-child p,
+html.dark #admin-login-view .bg-slate-900\/90 > div:first-child p {
   color: #E8C676 !important;
   font-weight: 600;
 }
 
-#login-section .bg-slate-900\/90 label,
-#admin-login-view .bg-slate-900\/90 label {
-  color: #F1F5F9 !important;
+html.light #login-section .bg-slate-900\/90 > div:first-child p,
+html.light #admin-login-view .bg-slate-900\/90 > div:first-child p {
+  color: #9A6C12 !important;
+  font-weight: 700;
+}
+
+html.dark #login-section .bg-slate-900\/90 label,
+html.dark #admin-login-view .bg-slate-900\/90 label {
+  color: #F8FAFC !important;
   font-weight: 600 !important;
 }
 
-#login-section .bg-slate-900\/90 input,
-#admin-login-view .bg-slate-900\/90 input {
-  background-color: rgba(255, 255, 255, 0.94) !important;
-  border: 1px solid rgba(230, 185, 86, 0.45) !important;
+html.light #login-section .bg-slate-900\/90 label,
+html.light #admin-login-view .bg-slate-900\/90 label {
+  color: #1E293B !important;
+  font-weight: 600 !important;
+}
+
+html.dark #login-section .bg-slate-900\/90 input,
+html.dark #admin-login-view .bg-slate-900\/90 input,
+html.light #login-section .bg-slate-900\/90 input,
+html.light #admin-login-view .bg-slate-900\/90 input {
+  background-color: #FFFFFF !important;
+  border: 1px solid #CBD5E1 !important;
   color: #0F172A !important;
 }
 
-#login-section .bg-slate-900\/90 input::placeholder,
-#admin-login-view .bg-slate-900\/90 input::placeholder {
+html.dark #login-section .bg-slate-900\/90 input::placeholder,
+html.dark #admin-login-view .bg-slate-900\/90 input::placeholder,
+html.light #login-section .bg-slate-900\/90 input::placeholder,
+html.light #admin-login-view .bg-slate-900\/90 input::placeholder {
   color: #64748B !important;
 }
 
-#login-section .bg-slate-900\/90 input:focus,
-#admin-login-view .bg-slate-900\/90 input:focus {
+html.dark #login-section .bg-slate-900\/90 input:focus,
+html.dark #admin-login-view .bg-slate-900\/90 input:focus,
+html.light #login-section .bg-slate-900\/90 input:focus,
+html.light #admin-login-view .bg-slate-900\/90 input:focus {
   background-color: #FFFFFF !important;
-  border-color: #E6B956 !important;
-  box-shadow: 0 0 0 3px rgba(230, 185, 86, 0.35) !important;
+  border-color: #C89028 !important;
+  box-shadow: 0 0 0 3px rgba(200, 144, 40, 0.28) !important;
   outline: none !important;
 }
 
-#login-section .bg-slate-900\/90 button[type="submit"],
-#admin-login-view .bg-slate-900\/90 button[type="submit"] {
+html.dark #login-section .bg-slate-900\/90 button[type="submit"],
+html.dark #admin-login-view .bg-slate-900\/90 button[type="submit"],
+html.light #login-section .bg-slate-900\/90 button[type="submit"],
+html.light #admin-login-view .bg-slate-900\/90 button[type="submit"] {
   background: linear-gradient(135deg, #E8C068 0%, #C89028 100%) !important;
   color: #111827 !important;
-  border: 1px solid #F3D58D !important;
+  border: 1px solid #D99B26 !important;
   font-weight: 800 !important;
-  box-shadow: 0 10px 24px -6px rgba(200, 144, 40, 0.55) !important;
+  box-shadow: 0 10px 24px -6px rgba(200, 144, 40, 0.50) !important;
 }
 
-#login-section .bg-slate-900\/90 button[type="submit"]:hover,
-#admin-login-view .bg-slate-900\/90 button[type="submit"]:hover {
+html.dark #login-section .bg-slate-900\/90 button[type="submit"]:hover,
+html.dark #admin-login-view .bg-slate-900\/90 button[type="submit"]:hover,
+html.light #login-section .bg-slate-900\/90 button[type="submit"]:hover,
+html.light #admin-login-view .bg-slate-900\/90 button[type="submit"]:hover {
   background: linear-gradient(135deg, #F3D58D 0%, #D99B26 100%) !important;
   transform: translateY(-1px);
 }
 
-#login-section .bg-slate-900\/90 .border-t p,
-#admin-login-view .bg-slate-900\/90 .border-t p {
+html.dark #login-section .bg-slate-900\/90 .border-t p,
+html.dark #admin-login-view .bg-slate-900\/90 .border-t p {
   color: #CBD5E1 !important;
+}
+
+html.light #login-section .bg-slate-900\/90 .border-t p,
+html.light #admin-login-view .bg-slate-900\/90 .border-t p {
+  color: #475569 !important;
 }
 
 /* Universal high-contrast Gold-on-Dark style for Settings button across ALL 8 themes */
