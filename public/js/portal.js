@@ -2231,16 +2231,27 @@ async function loadNotificationsView(container) {
       `;
     }
 
-    // Automatically mark as read when opened
-    await fetch('/api/student/notifications/read', { method: 'POST' });
+    // Automatically mark BOTH notifications and announcements as read together
+    await Promise.all([
+      fetch('/api/student/notifications/read', { method: 'POST' }).catch(() => {}),
+      fetch('/api/student/announcements/read', { method: 'POST' }).catch(() => {})
+    ]);
     const badge = document.getElementById('student-notif-badge');
     if (badge) {
       badge.textContent = '0';
       badge.classList.add('hidden');
     }
+    const annBadge = document.getElementById('tile-announcements-badge');
+    if (annBadge) {
+      annBadge.textContent = '0';
+      annBadge.classList.add('hidden');
+    }
 
     window.markAllStudentNotificationsRead = async function () {
-      await fetch('/api/student/notifications/read', { method: 'POST' });
+      await Promise.all([
+        fetch('/api/student/notifications/read', { method: 'POST' }).catch(() => {}),
+        fetch('/api/student/announcements/read', { method: 'POST' }).catch(() => {})
+      ]);
       openView('notifications');
     };
   } catch (err) {
@@ -2279,12 +2290,18 @@ async function loadAnnouncementsView(container) {
     const data = await res.json();
     if (!data.success) throw new Error(data.error || 'Failed to load announcements');
 
-    // Mark announcements as read and clear the tile badge
+    // Mark BOTH announcements and notifications as read together
     fetch('/api/student/announcements/read', { method: 'POST' }).catch(() => {});
+    fetch('/api/student/notifications/read', { method: 'POST' }).catch(() => {});
     const badge = document.getElementById('tile-announcements-badge');
     if (badge) {
       badge.textContent = '0';
       badge.classList.add('hidden');
+    }
+    const bellBadge = document.getElementById('student-notif-badge');
+    if (bellBadge) {
+      bellBadge.textContent = '0';
+      bellBadge.classList.add('hidden');
     }
 
     const list = data.announcements || [];
