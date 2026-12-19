@@ -1538,17 +1538,34 @@ async function loadPersonalDetailsView(container) {
     const p = data.profile;
     container.innerHTML = `
       <div class="p-6 rounded-2xl bg-slate-900/80 border border-slate-700/80 space-y-6 text-xs">
-        <div class="flex items-center justify-between pb-4 border-b border-slate-800">
+        <div class="hidden print:flex items-center justify-between pb-4 border-b-2 border-slate-400">
+          <div class="flex items-center gap-3">
+            <img src="/images/logo.png?v=20261215_crest" alt="Ghani University Crest" class="h-12 w-12 object-contain" />
+            <div>
+              <h3 class="text-base font-black text-black uppercase">Ghani University Hub Portal</h3>
+              <p class="text-xs text-slate-600">Official Student Personal Details Record</p>
+            </div>
+          </div>
+          <span class="text-xs font-mono text-slate-600">Printed: ${escapeHtml((window.GU_LIVE_TIME ? window.GU_LIVE_TIME.getNow() : new Date()).toLocaleDateString())}</span>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800">
           <div>
             <h4 class="text-base font-bold text-white flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse no-print"></span>
               <span>${escapeHtml(p.name)}</span>
             </h4>
             <p class="text-xs text-slate-400 mt-0.5 font-mono text-[#C89028] font-semibold">${escapeHtml(p.registration_no)}</p>
           </div>
-          <span class="px-3 py-1 rounded-lg text-xs font-bold ${p.status === 'Active' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-slate-700 text-slate-300'}">
-            ${escapeHtml(p.status || 'Active')}
-          </span>
+          <div class="flex items-center gap-2">
+            <span class="px-3 py-1 rounded-lg text-xs font-bold ${p.status === 'Active' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-slate-700 text-slate-300'}">
+              ${escapeHtml(p.status || 'Active')}
+            </span>
+            <button type="button" onclick="window.print()" class="no-print px-3.5 py-1.5 bg-slate-700 hover:bg-slate-600 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow transition cursor-pointer">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+              <span>Print</span>
+            </button>
+          </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
