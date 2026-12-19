@@ -50,9 +50,6 @@ router.post('/notifications/subscribe', notificationsController.subscribePush);
 router.get('/notifications', notificationsController.getStudentNotifications);
 router.post('/notifications/read', notificationsController.markNotificationsRead);
 
-// Account Security
-router.post('/change-password', studentAuthController.changePassword);
-
 // Protected AI endpoints (with rate limiting)
 router.post('/ai/chat', aiRateLimiter, studentAiController.chat);
 router.get('/ai/insights', studentAiController.getInsights);
