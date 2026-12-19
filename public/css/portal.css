@@ -1347,6 +1347,26 @@ html.light #gu-theme-list button.border-\[\#0a6ed1\] {
   color: #CBD5E1 !important;
 }
 
+/* Universal high-contrast Gold-on-Dark style for Settings button across ALL 8 themes */
+.fiori-shell #settings-btn {
+  background-color: #18181b !important;
+  color: #E8C068 !important;
+  border: 1px solid rgba(232, 192, 104, 0.50) !important;
+}
+.fiori-shell #settings-btn:hover {
+  background-color: #27272a !important;
+  color: #F5D78E !important;
+  border-color: #E8C068 !important;
+}
+
+/* Fix Quartz (dark header in light mode) so buttons never turn white-on-white */
+html[data-sap-theme="quartz"] .fiori-shell #theme-toggle-btn,
+html[data-sap-theme="quartz"] .fiori-shell #student-notif-btn {
+  background-color: rgba(255, 255, 255, 0.14) !important;
+  color: #E8C068 !important;
+  border: 1px solid rgba(232, 192, 104, 0.45) !important;
+}
+
 @media print {
   body {
     background: #FFFFFF !important;
