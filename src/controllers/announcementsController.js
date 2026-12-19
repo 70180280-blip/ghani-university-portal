@@ -23,6 +23,12 @@ async function ensureAnnouncementsTable() {
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
     `);
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS student_announcement_reads (
+        student_id INT PRIMARY KEY,
+        last_read_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
   } catch (_) {}
   announcementsTableEnsured = true;
 }
@@ -56,9 +62,26 @@ async function getStudentAnnouncements(req, res) {
       return !target || (studentBatch && target === studentBatch);
     });
 
+    let unreadCount = visible.length;
+    try {
+      const [readRows] = await db.query(
+        'SELECT last_read_at FROM student_announcement_reads WHERE student_id = ?',
+        [student.id]
+      );
+      const lastReadMs = readRows && readRows[0] && readRows[0].last_read_at
+        ? new Date(readRows[0].last_read_at).getTime()
+        : 0;
+      unreadCount = 0;
+      for (const a of visible) {
+        const createdMs = a.created_at ? new Date(a.created_at).getTime() : 0;
+        if (createdMs > lastReadMs) unreadCount += 1;
+      }
+    } catch (_) {}
+
     return res.json({
       success: true,
       batch: studentBatch || null,
+      unreadCount,
       announcements: visible
     });
   } catch (err) {
@@ -119,11 +142,35 @@ async function createAdminAnnouncement(req, res) {
   }
 }
 
-// Admin: delete announcement
+// Student: mark announcements as read
+async function markStudentAnnouncementsRead(req, res) {
+  try {
+    await ensureAnnouncementsTable();
+    const student = await getSessionStudent(req);
+    if (!student) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+    await db.query('DELETE FROM student_announcement_reads WHERE student_id = ?', [student.id]);
+    await db.query('INSERT INTO student_announcement_reads (student_id, last_read_at) VALUES (?, CURRENT_TIMESTAMP)', [student.id]);
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: 'Failed to mark announcements read.' });
+  }
+}
+
+// Admin: delete announcement (and clean up matching bell notification)
 async function deleteAdminAnnouncement(req, res) {
   try {
     await ensureAnnouncementsTable();
+    const [existing] = await db.query('SELECT title FROM announcements WHERE id = ?', [req.params.id]);
     await db.query('DELETE FROM announcements WHERE id = ?', [req.params.id]);
+    if (existing && existing[0] && existing[0].title) {
+      try {
+        await db.query(
+          "DELETE FROM student_notifications WHERE type = 'announcement' AND title = ?",
+          [`Announcement: ${String(existing[0].title).trim()}`]
+        );
+      } catch (_) {}
+    }
     return res.json({ success: true });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message || 'Failed to delete announcement.' });
@@ -132,6 +179,7 @@ async function deleteAdminAnnouncement(req, res) {
 
 module.exports = {
   getStudentAnnouncements,
+  markStudentAnnouncementsRead,
   getAdminAnnouncements,
   createAdminAnnouncement,
   deleteAdminAnnouncement

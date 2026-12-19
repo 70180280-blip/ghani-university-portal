@@ -42,6 +42,7 @@ router.post('/messages', supportMessagesController.sendStudentMessage);
 
 // Official University Announcements
 router.get('/announcements', announcementsController.getStudentAnnouncements);
+router.post('/announcements/read', announcementsController.markStudentAnnouncementsRead);
 
 // Student Notifications & Web Push
 router.get('/notifications/vapid-key', notificationsController.getVapidPublicKey);

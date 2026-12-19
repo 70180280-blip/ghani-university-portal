@@ -383,6 +383,7 @@ function showPortalApp() {
 
 async function loadDashboard() {
   if (typeof refreshStudentNotificationsBadge === 'function') refreshStudentNotificationsBadge();
+  if (typeof refreshStudentAnnouncementsBadge === 'function') refreshStudentAnnouncementsBadge();
   try {
     const res = await fetch('/api/student/dashboard', { cache: 'no-store' });
     const data = await res.json();
@@ -2255,16 +2256,18 @@ async function refreshStudentAnnouncementsBadge() {
     const sub = document.getElementById('tile-announcements-sub');
     if (data && data.success) {
       const list = data.announcements || [];
+      const unread = Number(data.unreadCount !== undefined ? data.unreadCount : list.length);
       if (badge) {
-        if (list.length > 0) {
-          badge.textContent = String(list.length);
+        if (unread > 0) {
+          badge.textContent = String(unread);
           badge.classList.remove('hidden');
         } else {
+          badge.textContent = '0';
           badge.classList.add('hidden');
         }
       }
-      if (sub && list.length > 0) {
-        sub.textContent = `Latest: ${list[0].title}`;
+      if (sub) {
+        sub.textContent = list.length > 0 ? `Latest: ${list[0].title}` : 'View official Admin broadcasts';
       }
     }
   } catch (_) {}
@@ -2275,6 +2278,14 @@ async function loadAnnouncementsView(container) {
     const res = await fetch('/api/student/announcements', { cache: 'no-store' });
     const data = await res.json();
     if (!data.success) throw new Error(data.error || 'Failed to load announcements');
+
+    // Mark announcements as read and clear the tile badge
+    fetch('/api/student/announcements/read', { method: 'POST' }).catch(() => {});
+    const badge = document.getElementById('tile-announcements-badge');
+    if (badge) {
+      badge.textContent = '0';
+      badge.classList.add('hidden');
+    }
 
     const list = data.announcements || [];
     if (list.length === 0) {
